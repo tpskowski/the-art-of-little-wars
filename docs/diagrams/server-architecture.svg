@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="652" viewBox="0 0 960 652" role="img" aria-labelledby="title desc">
+  <title id="title">Accounts, rosters and module installation in the Rust server</title>
+  <desc id="desc">Players sign in, select a system and manage their rosters. Administrators can also install trusted game packages. The Axum API routes requests to account, roster and game handlers. All three use SQLite. The game handler also stores versioned packages on disk and serves their files to browsers.</desc>
+  <style>
+    :root {
+      --paper: #ffffff; --foreground: #182638; --muted: #4f6073;
+      --rim: #798698; --hair: #d0d9e2; --side: #eef2f6;
+      --client: #1465ae; --server: #ae510f;
+      --wash1: #e7f3ff; --wash2: #ffefdf;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #101721; --foreground: #edf3fb; --muted: #becad7;
+        --rim: #8899ac; --hair: #39495a; --side: #202c3a;
+        --client: #7ebefe; --server: #ffb16e;
+        --wash1: #172f49; --wash2: #3c291e;
+      }
+    }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: var(--foreground); text-anchor: middle; }
+    .heading { font-size: 24px; font-weight: 650; }
+    .label { font-size: 20px; font-weight: 600; }
+    .detail { font-size: 18px; fill: var(--muted); }
+    .ink, .arrow { stroke-linecap: round; stroke-linejoin: round; fill: none; stroke-width: 2.25; }
+    .ink { stroke: var(--foreground); }
+    .arrow { stroke: var(--rim); }
+    .blue { stroke: var(--client); }
+    .orange { stroke: var(--server); }
+    .section { font-size: 21px; font-weight: 650; }
+  </style>
+  <rect width="960" height="652" rx="14" fill="var(--paper)"/>
+
+  <!-- Account roles -->
+  <g class="ink blue" transform="translate(183 26)">
+    <circle r="7"/>
+    <path d="M-13 17v-2c0-7 26-7 26 0v2"/>
+  </g>
+  <text class="heading" x="260" y="40">Player</text>
+  <text class="detail" x="240" y="72">Choose a game and manage lists</text>
+  <g class="ink orange" transform="translate(603 19)">
+    <path d="M0 0L13 5v9q0 10-13 16-13-6-13-16V5Z"/>
+    <path d="M-6 14l4 4 8-9"/>
+  </g>
+  <text class="heading" x="743" y="40">Administrator</text>
+  <text class="detail" x="720" y="72">Install, update or disable a game</text>
+  <path class="arrow blue" d="M240 87v32m-7-9 7 9 7-9"/>
+  <path class="arrow orange" d="M720 87v32m-7-9 7 9 7-9"/>
+
+  <!-- A single Rust process -->
+  <rect x="24" y="130" width="912" height="310" rx="15" fill="var(--paper)" stroke="var(--hair)" stroke-width="1.5"/>
+  <path d="M39 131H921q14 0 14 14v69H25v-69q0-14 14-14Z" fill="var(--side)"/>
+  <text class="heading" x="480" y="165">Rust server · Axum HTTP API</text>
+  <text class="detail" x="480" y="193">Identify the account, check permissions and route the request</text>
+  <g class="arrow">
+    <path d="M176 214v25m-6-8 6 8 6-8"/>
+    <path d="M480 214v25m-6-8 6 8 6-8"/>
+    <path d="M784 214v25m-6-8 6 8 6-8"/>
+  </g>
+  <path d="M328 250V416M632 250V416" stroke="var(--hair)"/>
+
+  <!-- Request handlers -->
+  <g class="ink" transform="translate(176 272)">
+    <rect x="-23" y="-15" width="46" height="32" rx="4" fill="var(--wash1)"/>
+    <circle cx="-10" cy="-3" r="4.5"/>
+    <path d="M-17 10q0-10 14-5l1 5M3-5H15M3 2H15M3 9H9"/>
+  </g>
+  <text class="section" x="176" y="322">Accounts</text>
+  <g class="detail">
+    <text x="176" y="355">Sign in and sign out</text>
+    <text x="176" y="381">Manage sessions</text>
+    <text x="176" y="407">Look up account roles</text>
+  </g>
+  <g class="ink" transform="translate(480 272)">
+    <path d="M-16-19H7L16-10V20H-16Z" fill="var(--wash1)"/>
+    <path d="M7-19v9h9M-9-3l2 2 4-4M2-3h7M-9 5l2 2 4-4M2 5h7M-9 13H9"/>
+  </g>
+  <text class="section" x="480" y="322">Roster library</text>
+  <g class="detail">
+    <text x="480" y="355">Check list ownership</text>
+    <text x="480" y="381">Detect conflicting edits</text>
+    <text x="480" y="407">Save and restore revisions</text>
+  </g>
+  <g class="ink" transform="translate(784 272)">
+    <path d="M0-21L21-11V10L0 21L-21 10V-11Z" fill="var(--wash2)"/>
+    <path d="M-21-11L0 0L21-11M0 0V21M-10-16L11-6v8"/>
+  </g>
+  <text class="section" x="784" y="322">Game systems</text>
+  <g class="detail">
+    <text x="784" y="355">Check and install packages</text>
+    <text x="784" y="381">Set the default release</text>
+    <text x="784" y="407">Serve files to browsers</text>
+  </g>
+
+  <!-- Accounts and rosters use SQLite. Games also write release metadata there. -->
+  <g class="arrow">
+    <path d="M176 441V507m-6-8 6 8 6-8"/>
+    <path d="M480 441V507m-6-8 6 8 6-8"/>
+    <path d="M784 441V507m-6-8 6 8 6-8"/>
+    <path d="M784 463H599q-10 0-10 10v34m-6-8 6 8 6-8"/>
+  </g>
+  <rect x="24" y="518" width="598" height="114" rx="12" fill="var(--wash1)"/>
+  <g class="ink blue" transform="translate(257 548)" stroke-width="2">
+    <ellipse rx="13" ry="5"/>
+    <path d="M-13 0V16c0 7 26 7 26 0V0M-13 8c0 7 26 7 26 0"/>
+  </g>
+  <text class="section" x="333" y="564">SQLite</text>
+  <text class="detail" x="323" y="605">Accounts, sessions, roster history and release registry</text>
+  <rect x="642" y="518" width="294" height="114" rx="12" fill="var(--wash2)"/>
+  <g class="ink orange" transform="translate(708 556)">
+    <path d="M-15-10H-4L0-6H15V11H-15ZM-15-2H15"/>
+  </g>
+  <text class="section" x="811" y="564">Module files</text>
+  <text class="detail" x="789" y="605">One directory per release</text>
+</svg>

@@ -1,0 +1,8 @@
+{
+  "preset": "fight-to-a-finish",
+  "name": "Balanced",
+  "side": "red",
+  "infantry": 60,
+  "cavalry": 40,
+  "guns": 3
+}

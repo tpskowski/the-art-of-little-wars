@@ -1,0 +1,45 @@
+{
+  "name": "the-art-of-little-wars",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node tools/cargo.mjs build && node tools/dev.mjs",
+    "dev:client": "vite --config client/vite.config.ts",
+    "dev:server": "node tools/cargo.mjs run",
+    "build:client": "tsc -p client && vite build --config client/vite.config.ts",
+    "build": "npm run build:client && node tools/cargo.mjs build",
+    "start": "npm run build:client && node tools/cargo.mjs run",
+    "pack:demo": "node --test modules/little-wars/*.test.mjs && node sdk/pack.mjs modules/little-wars dist/little-wars.lwmod",
+    "demo": "npm run build:client && npm run pack:demo && node tools/cargo.mjs run -- --demo dist/little-wars.lwmod",
+    "test:server": "node tools/cargo.mjs test --workspace",
+    "test:host": "node tools/cargo.mjs build && node --experimental-strip-types --test tests/*.test.mjs",
+    "test:demo": "node tools/cargo.mjs build && node --experimental-strip-types --test modules/little-wars/*.test.mjs tests/demo.integration.mjs",
+    "test": "npm run test:host && npm run test:server",
+    "check": "npm run build && npm test && npm run test:demo && npm run pack:demo",
+    "dist:host": "npm run build:client && node tools/cargo.mjs build --release --locked && node tools/distribute.mjs",
+    "dist": "npm run dist:host && npm run pack:demo && node tools/distribute.mjs --demo && node --test tests/distribution.integration.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/source-sans-3": "^5.2.0",
+    "@fontsource-variable/source-serif-4": "^5.2.0",
+    "fflate": "^0.8.2",
+    "lucide-react": "^0.562.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "ajv": "^8.20.0",
+    "linkedom": "^0.18.15",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.0"
+  }
+}

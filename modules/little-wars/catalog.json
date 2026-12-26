@@ -1,0 +1,21 @@
+{
+  "preset": {
+    "id": "fight-to-a-finish",
+    "title": "Fight to a Finish",
+    "scale": 2,
+    "target": 300
+  },
+  "pieces": [
+    { "id": "infantry", "label": "Infantry", "description": "Foot soldier", "price": 2, "image": "assets/Infantry.svg" },
+    { "id": "cavalry", "label": "Cavalry", "description": "Mounted soldier", "price": 3, "image": "assets/Cavalry.svg" },
+    { "id": "guns", "label": "Artillery", "description": "Field gun", "price": 20, "image": "assets/Gun.svg" }
+  ],
+  "guidance": {
+    "infantryPerGun": [20, 25],
+    "cavalryPerGun": [12, 15],
+    "crew": 4,
+    "secondsPerSoldier": 2,
+    "secondsPerGun": 60
+  },
+  "source": "https://www.gutenberg.org/files/3691/3691-h/3691-h.htm"
+}

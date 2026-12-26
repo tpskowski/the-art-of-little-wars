@@ -1,0 +1,27 @@
+{
+  "id": "little-wars",
+  "title": "Little Wars",
+  "version": "1.0.0",
+  "hostApi": 1,
+  "documentSchema": 1,
+  "rules": "rules.mjs",
+  "catalog": "catalog.json",
+  "ui": "ui/index.mjs",
+  "styles": "ui/theme.css",
+  "labels": {
+    "singular": "force",
+    "plural": "forces",
+    "count": "pieces"
+  },
+  "examples": [
+    "examples/balanced.json",
+    "examples/infantry-artillery.json",
+    "examples/all-cavalry.json",
+    "examples/cavalry-artillery.json",
+    "examples/infantry-heavy.json"
+  ],
+  "capabilities": [
+    "print",
+    "settings"
+  ]
+}

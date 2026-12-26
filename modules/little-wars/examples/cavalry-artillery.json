@@ -1,0 +1,8 @@
+{
+  "preset": "fight-to-a-finish",
+  "name": "Cavalry and artillery",
+  "side": "red",
+  "infantry": 0,
+  "cavalry": 80,
+  "guns": 3
+}

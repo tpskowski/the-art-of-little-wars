@@ -1,0 +1,23 @@
+# Dependencies and build output
+/target/
+node_modules/
+/client/dist/
+/dist/
+*.lwmod
+*.tsbuildinfo
+/coverage/
+
+# Local configuration and runtime data
+/.work/
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+*.log
+
+# Desktop metadata
+.DS_Store
+Thumbs.db

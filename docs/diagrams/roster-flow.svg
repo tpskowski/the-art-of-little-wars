@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="578" viewBox="0 0 960 578" role="img" aria-labelledby="title desc">
+  <title id="title">Opening, editing and saving a roster</title>
+  <desc id="desc">The server sends a game module and saved roster. The browser calculates the points locally. On save the server checks access and the revision before storing the draft in SQLite.</desc>
+  <style>
+    :root {
+      --paper: #ffffff; --foreground: #182638; --muted: #4f6073;
+      --rim: #798698; --hair: #d0d9e2; --side: #eef2f6;
+      --client: #1465ae; --server: #ae510f;
+      --wash1: #e7f3ff; --wash2: #ffefdf;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #101721; --foreground: #edf3fb; --muted: #becad7;
+        --rim: #8899ac; --hair: #39495a; --side: #202c3a;
+        --client: #7ebefe; --server: #ffb16e;
+        --wash1: #172f49; --wash2: #3c291e;
+      }
+    }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: var(--foreground); text-anchor: middle; }
+    .heading { font-size: 24px; font-weight: 650; }
+    .label { font-size: 20px; font-weight: 600; }
+    .detail { font-size: 18px; fill: var(--muted); }
+    .step { font-size: 19px; font-weight: 650; }
+    .art, .arrow { stroke-linecap: round; stroke-linejoin: round; }
+    .arrow { stroke-width: 2.4; fill: none; }
+  </style>
+  <rect width="960" height="578" rx="14" fill="var(--paper)"/>
+
+  <!-- Browser and installed game package -->
+  <g class="art" transform="translate(101 8) scale(.85)" stroke-width="1.35">
+    <g transform="matrix(1 .22 -.43 .79 59 14)">
+      <path d="M0 128H169L172 131H3Z M169 0L172 3V131L169 128Z" fill="var(--side)" stroke="var(--rim)"/>
+      <rect width="169" height="128" rx="3" fill="var(--paper)" stroke="var(--rim)"/>
+      <path d="M1 3Q1 1 3 1H166Q168 1 168 3V15H1Z" fill="var(--wash1)"/>
+      <path d="M0 15H169" stroke="var(--hair)"/>
+      <g fill="var(--client)"><circle cx="8" cy="7.5" r="2"/><circle cx="15" cy="7.5" r="2"/><circle cx="22" cy="7.5" r="2"/></g>
+      <rect x="37" y="5" width="113" height="5" rx="2.5" fill="var(--paper)"/>
+      <path d="M9 24H47V116H9Z" fill="var(--side)"/>
+      <path d="M14 32H39M14 58H34M14 69H40M14 80H33M14 104H36" stroke="var(--rim)" stroke-width="1.6"/>
+      <rect x="9" y="38" width="38" height="13" rx="1.5" fill="var(--wash1)"/>
+      <path d="M9 38V51M14 44H37" stroke="var(--client)" stroke-width="2"/>
+      <path d="M57 28H111" stroke="var(--foreground)" stroke-width="2.6"/>
+      <path d="M57 38H159" stroke="var(--hair)" stroke-width="3"/>
+      <path d="M57 38H148" stroke="var(--client)" stroke-width="3"/>
+      <g stroke="var(--hair)" fill="var(--paper)">
+        <rect x="56" y="48" width="104" height="20" rx="2"/>
+        <rect x="56" y="73" width="104" height="20" rx="2" fill="var(--wash1)" stroke="var(--client)"/>
+        <rect x="56" y="98" width="104" height="20" rx="2"/>
+      </g>
+      <g stroke="var(--client)" fill="none" stroke-width="1.4">
+        <path d="M62 53H72V63H62ZM62 53L72 63M72 53L62 63M62 78H72V88H62ZM62 88L72 78"/>
+        <circle cx="67" cy="108" r="4.7"/><path d="M67 103V113M62 108H72"/>
+      </g>
+      <path d="M79 56H111M79 81H117M79 106H101" stroke="var(--rim)" stroke-width="2"/>
+      <path d="M79 61H98M79 86H103M79 111H94" stroke="var(--hair)" stroke-width="1.5"/>
+      <circle cx="149" cy="83" r="7.5" fill="var(--client)"/>
+      <path d="M145 83H153M149 79V87" stroke="var(--paper)" stroke-width="1.5"/>
+      <path d="M145 58H153M149 54V62M145 108H153M149 104V112" stroke="var(--rim)" stroke-width="1.4"/>
+      <path d="M145 26L150 31L159 21" stroke="var(--client)" stroke-width="2.2" fill="none"/>
+    </g>
+  </g>
+  <g class="art" transform="translate(655 8) scale(.85)" stroke-width="1.35">
+    <g stroke="var(--rim)">
+      <path d="M18 63L75 30L192 57V106L135 140L18 113Z" fill="var(--paper)"/>
+      <path d="M135 90L192 57V106L135 140Z" fill="var(--side)"/>
+      <path d="M18 63L75 30L192 57L135 90Z" fill="var(--side)"/>
+      <path d="M18 88L135 115L192 82M18 91L135 118L192 85" fill="none"/>
+      <g transform="matrix(1 .23 0 1 18 63)">
+        <g fill="var(--server)" stroke="none">
+          <circle cx="11" cy="12" r="3"/><circle cx="11" cy="38" r="3"/>
+        </g>
+        <path d="M21 12H50M21 38H50" stroke-width="2"/>
+        <path d="M73 8V16M78 8V16M83 8V16M88 8V16M93 8V16M98 8V16M103 8V16M73 34V42M78 34V42M83 34V42M88 34V42M93 34V42M98 34V42M103 34V42"/>
+      </g>
+      <g transform="matrix(1 .23 -.83 .48 83 16)">
+        <path d="M0 65H85V72H0ZM85 0L91 4V69L85 72Z" fill="var(--side)"/>
+        <rect width="85" height="65" fill="var(--paper)"/>
+        <rect x="9" y="9" width="67" height="47" rx="3" stroke="var(--server)" fill="var(--wash2)"/>
+        <path d="M27 23L16 32L27 41M56 23L67 32L56 41M47 18L36 46" stroke="var(--server)" fill="none" stroke-width="2.3"/>
+      </g>
+      <path d="M156 93V139C156 156 227 156 227 139V93Z" fill="var(--paper)"/>
+      <path d="M156 110C156 127 227 127 227 110M156 125C156 142 227 142 227 125" fill="none"/>
+      <ellipse cx="191.5" cy="93" rx="35.5" ry="12.5" fill="var(--wash2)" stroke="var(--server)"/>
+      <path d="M167 110L173 112M167 126L173 128M167 141L173 143" stroke="var(--server)" stroke-width="2.6"/>
+    </g>
+  </g>
+  <g class="heading">
+    <text x="203" y="173">Player’s browser</text>
+    <text x="757" y="173">Rust server</text>
+  </g>
+  <g class="detail">
+    <text x="203" y="201">Runs the game module</text>
+    <text x="757" y="201">Stores modules and rosters</text>
+  </g>
+  <path d="M175 219h56" stroke="var(--client)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M729 219h56" stroke="var(--server)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M22 240H938M22 343H938M22 468H938" stroke="var(--hair)"/>
+
+  <!-- Download -->
+  <g>
+    <text class="label" x="203" y="286">Loads the army builder</text>
+    <text class="detail" x="203" y="313">Editor, artwork, catalog and rules</text>
+    <text class="step" x="480" y="285">1. Open</text>
+    <path class="arrow" d="M565 307H395l10 -7m-10 7 10 7" stroke="var(--server)"/>
+    <text class="label" x="757" y="286">Sends the installed module</text>
+    <text class="detail" x="757" y="313">Plus your saved roster</text>
+  </g>
+
+  <!-- All game logic stays in the browser -->
+  <g>
+    <text class="label" x="203" y="384">Checks points and rules</text>
+    <text class="detail" x="203" y="411">Add one cavalry figure</text>
+    <text x="203" y="438" font-size="19" font-weight="600" style="fill:var(--client)">150 → 151½ points</text>
+    <text class="step" x="480" y="399">2. Edit</text>
+    <text class="detail" x="480" y="426">Local only</text>
+    <text class="label" x="757" y="399">No request needed</text>
+    <text class="detail" x="757" y="426">Game rules run in the browser</text>
+  </g>
+
+  <!-- Upload -->
+  <g>
+    <text class="label" x="203" y="514">Sends the changes</text>
+    <text class="detail" x="203" y="541">Roster and last saved version</text>
+    <text class="step" x="480" y="513">3. Save</text>
+    <path class="arrow" d="M395 535H565l-10 -7m10 7 -10 7" stroke="var(--client)"/>
+    <text class="label" x="757" y="514">Checks access and version</text>
+    <text class="detail" x="757" y="541">Saves the draft in SQLite</text>
+  </g>
+</svg>

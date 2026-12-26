@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Little Wars host API 1 manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "version",
+    "hostApi",
+    "documentSchema",
+    "rules",
+    "ui",
+    "styles",
+    "catalog",
+    "labels"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+    },
+    "title": {
+      "$ref": "#/$defs/label"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$"
+    },
+    "hostApi": {
+      "const": 1
+    },
+    "documentSchema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "rules": {
+      "$ref": "#/$defs/path"
+    },
+    "ui": {
+      "$ref": "#/$defs/path"
+    },
+    "styles": {
+      "$ref": "#/$defs/path"
+    },
+    "catalog": {
+      "$ref": "#/$defs/path"
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "singular",
+        "plural",
+        "count"
+      ],
+      "properties": {
+        "singular": {
+          "$ref": "#/$defs/label"
+        },
+        "plural": {
+          "$ref": "#/$defs/label"
+        },
+        "count": {
+          "$ref": "#/$defs/label"
+        }
+      }
+    },
+    "examples": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/path"
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "print",
+          "settings",
+          "migrate"
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "\\S"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 192,
+      "pattern": "^(?:[a-zA-Z0-9_-][a-zA-Z0-9._-]*/)*[a-zA-Z0-9_-][a-zA-Z0-9._-]*$"
+    }
+  }
+}
