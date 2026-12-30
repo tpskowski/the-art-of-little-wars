@@ -1,14 +1,26 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ButtonHTMLAttributes, FormEvent, ReactNode } from 'react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, FormEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ArrowRight, Check, Eye, EyeOff, LoaderCircle, X } from 'lucide-react'
 import type { Status } from '../../sdk/index.ts'
 import type { Summary } from './api.ts'
 import { errorMessage } from './api.ts'
 import { costText } from './modules.ts'
+import { useWorkspace } from './workspace.ts'
 
-export const flag = './standard.svg'
 export const picture = './frontispiece.png'
+
+// Leave modified clicks to the browser. Normal navigation keeps the workspace
+// mounted so a list can finish autosaving in the background.
+export function Link({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+  const { navigate } = useWorkspace()
+  return <a {...props} href={href} onClick={event => {
+    props.onClick?.(event)
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || props.target) return
+    event.preventDefault()
+    navigate(href)
+  }} />
+}
 
 export function IconButton({ title, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { title: string }) {
   return <button className="icon-button" type="button" aria-label={title} title={title} {...props}>{children}</button>
@@ -41,14 +53,15 @@ export function useTask() {
   return { run, busy, error, setError }
 }
 
-export function Dialog({ title, close, children, busy = false }: {
-  title: string; close: () => void; children: ReactNode; busy?: boolean
+export function Dialog({ title, close, children, busy = false, onShown }: {
+  title: string; close: () => void; children: ReactNode; busy?: boolean; onShown?: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
+    onShown?.()
     return () => dialog.close()
   }, [])
   return createPortal(
@@ -102,10 +115,10 @@ export function Credentials({ kind, onSubmit }: {
   </form>
 }
 
-export function When({ time }: { time: number }) {
+export function When({ time, dateOnly = false }: { time: number; dateOnly?: boolean }) {
   const date = new Date(time)
   return <time title={date.toLocaleString()} dateTime={date.toISOString()}>
-    {date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+    {date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: dateOnly ? undefined : 'short' })}
   </time>
 }
 

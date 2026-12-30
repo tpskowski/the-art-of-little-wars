@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { api, startServer } from './server.mjs'
@@ -30,8 +30,12 @@ test('sample release, player edits, restart, exact backup restore, disabled down
   const { data: release } = await admin('admin/releases', 'POST', archive)
   const { manifest, digest } = release
   const releaseURL = 'admin/releases/' + digest
-  await admin(releaseURL, 'PUT', { action: 'default' })
+  assert.ok(release.enabled)
+  assert.equal(release.hasCard, true)
+  assert.equal(release.hasBanner, false)
+  assert.equal((await player('systems')).data[0].hasCard, true)
   const assets = 'assets/' + digest + '/'
+  assert.equal((await player(assets + 'assets/library/card.jpg')).headers.get('content-type'), 'image/jpeg')
   // Act as a client. Execute only the test author’s packaged rules, in this test process.
   const { data: code } = await player(assets + manifest.rules)
   const rules = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
@@ -46,7 +50,9 @@ test('sample release, player edits, restart, exact backup restore, disabled down
   assert.match((await player(assets + manifest.styles)).data, /@media print/)
   await player(assets + 'rules.test.mjs', 'GET', undefined, 404)
   const edit = document => ({ document, summary: summarize(inspect(rules, document)) })
-  const balanced = (await player(assets + manifest.examples[0])).data
+  assert.deepEqual(manifest.examples ?? [], [])
+  await player(assets + 'examples/balanced.json', 'GET', undefined, 404)
+  const balanced = JSON.parse(await readFile('tests/fixtures/little-wars/balanced.json'))
   const roster = await player('rosters', 'POST', { releaseDigest: digest, ...edit(balanced) }, 201)
   const url = 'rosters/' + roster.data.id
   const extra = edit({ ...balanced, cavalry: balanced.cavalry + 1 })
@@ -82,7 +88,7 @@ test('sample release, player edits, restart, exact backup restore, disabled down
   const seeded = (await first('systems')).data
   assert.equal(seeded.length, 1)
   assert.equal(seeded[0].digest, digest)
-  assert.ok(seeded[0].isDefault)
+  assert.ok(seeded[0].enabled)
   await first(releaseURL, 'PUT', { action: 'disable' })
   await first(releaseURL, 'DELETE', undefined, 204)
   await server.stop()

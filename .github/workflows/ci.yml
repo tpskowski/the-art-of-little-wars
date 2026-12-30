@@ -1,0 +1,175 @@
+name: Validate ALW
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.plan.outputs.version }}
+      demo:
+        value: ${{ jobs.plan.outputs.demo }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      demo: ${{ steps.plan.outputs.demo }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - id: plan
+        run: |
+          version=$(node tools/release.mjs)
+          demo=$(node -p "require('./modules/little-wars/manifest.json').version")
+          echo "demo=$demo" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ -z "$version" ]]; then
+            echo "Already covered by a stable tag" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      ALW_BUILD_REVISION: ${{ github.sha }}
+      ARCHIVE: packages-${{ needs.plan.outputs.version }}-${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - id: previous
+        if: github.event_name == 'push' && github.run_attempt != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/release.mjs --reuse
+      - if: steps.previous.outputs.reuse != 'true'
+        shell: bash
+        run: |
+          node tools/release.mjs "$VERSION"
+          npm ci
+          rustup default stable
+      - if: steps.previous.outputs.reuse != 'true' && runner.os == 'Linux'
+        run: npm run check
+      - if: steps.previous.outputs.reuse != 'true'
+        run: npm run dist
+      - name: Check the demo against published game downloads
+        if: steps.previous.outputs.reuse != 'true' && runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/release-guards.mjs demo
+      - name: Install Windows build tools
+        if: steps.previous.outputs.reuse != 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe -OutFile $setup
+          if ((Get-FileHash $setup).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') {
+            throw 'Unexpected Inno Setup checksum'
+          }
+          $install = Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait -PassThru
+          if ($install.ExitCode) { exit $install.ExitCode }
+      - if: steps.previous.outputs.reuse != 'true' && runner.os == 'Windows'
+        run: npm run dist:windows
+      - if: steps.previous.outputs.reuse != 'true' && runner.os == 'Windows'
+        run: npm run test:windows -- --arch x64
+      # Keep the Linux demo and both portable ZIPs in one immutable artifact.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && steps.previous.outputs.reuse != 'true'
+        with:
+          name: ${{ env.ARCHIVE }}
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/*.exe.sha256
+            ${{ runner.os == 'Linux' && 'dist/little-wars.lwmod' || '' }}
+          if-no-files-found: error
+
+  container:
+    needs: [plan, build]
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      ARCHIVE: host-${{ needs.plan.outputs.version }}-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: node tools/release.mjs "$VERSION"
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y skopeo
+      - run: node --test tests/container-release.test.mjs
+      - id: previous
+        if: github.event_name == 'push' && github.run_attempt != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/release.mjs --reuse
+      - uses: actions/download-artifact@v8
+        if: steps.previous.outputs.reuse == 'true'
+        with:
+          name: ${{ env.ARCHIVE }}
+          path: images
+      - if: steps.previous.outputs.reuse != 'true'
+        run: docker buildx create --driver docker-container --use
+      - name: Test the native production archive
+        run: node tools/container-release.mjs build "$ARCH" "${{ steps.previous.outputs.reuse }}"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && steps.previous.outputs.reuse != 'true'
+        with:
+          name: ${{ env.ARCHIVE }}
+          path: images/
+          compression-level: 0
+          if-no-files-found: error
+
+  required:
+    name: ALW pre-merge
+    if: always() && (github.event_name == 'pull_request' || needs.plan.outputs.version != '')
+    needs: [plan, build, container]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require all native builds and tests
+        env:
+          PLAN: ${{ needs.plan.result }}
+          BUILD: ${{ needs.build.result }}
+          CONTAINER: ${{ needs.container.result }}
+        run: |
+          test "$PLAN" = success
+          test "$BUILD" = success
+          test "$CONTAINER" = success

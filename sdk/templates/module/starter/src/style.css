@@ -1,0 +1,3 @@
+label { background: var(--alw-parchment, none) var(--alw-paper, var(--paper)); display: grid; gap: .5rem; padding: 1rem; color: var(--alw-ink, var(--ink)); font-family: var(--alw-sans, var(--sans)); }
+input { font: inherit; padding: .75rem; color: inherit; background: var(--alw-paper, var(--paper)); border: 1px solid var(--alw-rule, var(--rule)); }
+input:focus-visible { outline: 2px solid var(--alw-focus, var(--focus)); }

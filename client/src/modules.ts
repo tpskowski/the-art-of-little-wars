@@ -18,6 +18,8 @@ export function costText(cost: Cost) {
 export function summarize({ summary, cost, status }: Report): Summary {
   return {
     name: summary.name, count: summary.count, description: summary.description, status,
+    ...(summary.subsystem && { subsystem: summary.subsystem }),
+    ...(summary.accent && { accent: summary.accent }),
     cost: cost && { unit: cost.unit, scale: cost.scale, known: cost.known, total: cost.total, target: cost.target },
   }
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as tick } from 'node:timers/promises'
-import { SaveQueue } from '../client/src/queue.ts'
+import { canReviewDraft, SaveQueue } from '../client/src/queue.ts'
 import { ApiError, refreshIndex } from '../client/src/api.ts'
 import { amount, backup, costText, readBackup } from '../client/src/modules.ts'
 
@@ -134,6 +134,55 @@ test('recovery needs confirmation, stale drafts remain local, storage failure is
   await tick()
   assert.equal(queue.get().storageFailed, true)
   queue.close()
+})
+
+test('a stale draft retains its base revision across edits and repeated recovery', async () => {
+  const options = { forget: async () => {} }
+  const first = editor(options)
+  first.queue.change({ text: 'old' }, { revision: 2 })
+  first.queue.change({ text: 'edited' })
+  first.queue.undo()
+  await tick()
+  first.queue.close()
+  assert.deepEqual(first.journal.map(entry => entry.data.revision), [2, 2, 2])
+  const draft = first.journal.at(-1).data
+  const second = editor(options)
+  second.queue.change(draft.document, draft)
+  assert.equal(second.queue.get().status, 'conflict')
+  second.queue.retry()
+  await second.queue.flush()
+  assert.equal(second.sent.length, 0)
+  second.queue.close()
+})
+
+test('reviewing another draft requires a free or saved queue', async () => {
+  const { queue } = editor()
+  assert.equal(canReviewDraft(), true)
+  queue.change({ text: 'still editing' })
+  assert.equal(canReviewDraft(queue), false)
+  await queue.flush()
+  assert.equal(canReviewDraft(queue), true)
+  queue.change({ text: 'older draft' }, { revision: 2 })
+  assert.equal(canReviewDraft(queue), false)
+  queue.close()
+})
+
+test('a delayed copy clears only the snapshot that was copied', async () => {
+  const { queue, journal } = editor({ forget: async () => {} })
+  queue.change({ text: 'old' }, { revision: 2 })
+  queue.change({ text: 'copy this' })
+  const pending = queue.saveCopy(async edit => {
+    assert.equal(edit.document.text, 'copy this')
+    await tick()
+    return { id: 'copy' }
+  })
+  queue.undo()
+  assert.equal(await pending, undefined)
+  assert.equal(journal.at(-1).data.document.text, 'old')
+  queue.redo()
+  assert.equal(queue.get().document.text, 'copy this')
+  assert.deepEqual(await queue.saveCopy(async () => ({ id: 'second' })), { id: 'second' })
+  assert.equal(journal.at(-1).data, undefined)
 })
 
 test('backup is data, only an exact enabled release can read it, cost handles halves and unknowns', () => {

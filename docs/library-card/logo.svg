@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 158" role="img" aria-labelledby="name">
+  <title id="name">H. G. Wells — Little Wars</title>
+  <defs>
+    <linearGradient id="ink" x2="0" y2="1">
+      <stop stop-color="#fff9df"/>
+      <stop offset=".55" stop-color="#ffe9af"/>
+      <stop offset="1" stop-color="#d8a763"/>
+    </linearGradient>
+    <path id="star" d="M0 -11 2.8 -3.7 10.5 -3.4 4.5 1.6 6.5 9 -0 4.7 -6.5 9 -4.5 1.6 -10.5 -3.4 -2.8 -3.7Z"/>
+    <g id="rule">
+      <path d="M22 22 165 19v6z"/>
+      <use href="#star" x="185" y="22"/>
+    </g>
+    <text id="title" x="330" y="129" textLength="614" lengthAdjust="spacingAndGlyphs"
+      font-size="118" font-weight="bold" word-spacing="14">LITTLE WARS</text>
+  </defs>
+  <g font-family="Georgia, 'Times New Roman', serif" text-anchor="middle" fill="#ffedbd" stroke="#381916" paint-order="stroke">
+    <g stroke-width="3" stroke-linejoin="round">
+      <use href="#rule"/>
+      <use href="#rule" transform="translate(660) scale(-1 1)"/>
+    </g>
+    <text x="332" y="32" letter-spacing="3" font-weight="bold" font-size="30" stroke-width="5">H. G. WELLS</text>
+    <g stroke-linejoin="round">
+      <use href="#title" y="8" fill="#3b1614" stroke-width="13"/>
+      <use href="#title" y="4" fill="#912e22" stroke="#912e22" stroke-width="9"/>
+      <use href="#title" fill="url(#ink)" stroke="#501f18" stroke-width="6"/>
+    </g>
+  </g>
+</svg>

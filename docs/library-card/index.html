@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Little Wars · Library card</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      color: #1b3139;
+      background: #faf6e9;
+      font: 16px/1.4 "Segoe UI", sans-serif;
+    }
+    main { width: min(90%, 530px); padding-block: 2rem; }
+    .card {
+      container-type: inline-size;
+      position: relative;
+      display: block;
+      overflow: hidden;
+      border-radius: 6px;
+      box-shadow: 0 4px 12px #24160233;
+      background: #050508;
+    }
+    .card:focus-visible { outline: 3px solid #26698f; outline-offset: 4px; }
+    .card::after {
+      content: "";
+      position: absolute;
+      inset: 2cqw;
+      border: 1px solid #fbd59596;
+      pointer-events: none;
+    }
+    .card:hover::after { border-color: #fbd595; }
+    .art { position: relative; display: block; aspect-ratio: 750 / 508; overflow: hidden; }
+    /* Fill the frame with the printed photograph, leaving the scan margins and caption outside. */
+    .scene {
+      position: absolute;
+      width: 109%;
+      height: auto;
+      left: -4.5%;
+      top: -9%;
+      filter: sepia(.78) contrast(1.23);
+    }
+    .logo {
+      position: absolute;
+      top: 6%;
+      width: 85%;
+      left: 7.5%;
+      filter: drop-shadow(0 2px 4px #23130599);
+    }
+    .badge {
+      position: absolute;
+      right: 4.5%;
+      bottom: 7%;
+      padding: .3em .8em .35em;
+      border: 1px solid #cfb079;
+      border-radius: 4px;
+      background: #101a20f2;
+      box-shadow: 0 2px 5px #0007;
+      color: #fff9e9;
+      font-size: clamp(15px, 5.2cqw, 24px);
+      line-height: 1.15;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    label { display: flex; margin-top: 1.5rem; align-items: center; justify-content: center; gap: .75rem; }
+    input { font: inherit; color: inherit; width: 5em; padding: .4rem; border: 1px solid #94886e; border-radius: 4px; }
+    /* The standalone artwork can also be captured without the live badge or frame. */
+    body:has(#art:target) main { width: min(100%, 750px); padding: 0; }
+    #art:target { border-radius: 0; box-shadow: none; }
+    #art:target::after, #art:target .badge, #art:target ~ label { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <a id="art" class="card" href="http://127.0.0.1:4370/little-wars">
+      <span class="art">
+        <img class="scene" src="img-052b.jpg" width="788" height="594" alt="">
+        <img class="logo" src="logo.svg" alt="Little Wars">
+      </span>
+      <span class="badge" aria-live="polite">3 forces</span>
+    </a>
+    <label>Active forces <input type="number" value="3" min="0" max="9999" step="1"></label>
+  </main>
+  <script>
+    const input = document.querySelector('input')
+    const badge = document.querySelector('.badge')
+    function update() {
+      if (!input.validity.valid) return
+      const count = Number(input.value)
+      badge.textContent = count + (count === 1 ? ' force' : ' forces')
+    }
+    input.addEventListener('input', update)
+    update()
+  </script>
+</body>
+</html>

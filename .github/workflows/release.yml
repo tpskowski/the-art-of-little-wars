@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  queue: max
+
+jobs:
+  validate:
+    if: github.repository == 'tpskowski/the-art-of-little-wars'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read
+
+  registry:
+    needs: validate
+    if: needs.validate.outputs.version != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node tools/release.mjs --fresh "$VERSION"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: host-${{ env.VERSION }}-*
+          path: images
+          merge-multiple: true
+      - run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Authenticate to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish and verify the tested OCI index
+        id: index
+        run: node tools/container-release.mjs push
+      - uses: actions/attest@v4
+        with:
+          subject-name: ghcr.io/tpskowski/the-art-of-little-wars
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+  publish:
+    needs: [validate, registry]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      DEMO: ${{ needs.validate.outputs.demo }}
+      INDEX_DIGEST: ${{ needs.registry.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node tools/release.mjs --fresh "$VERSION"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-${{ env.VERSION }}-*
+          path: dist
+          merge-multiple: true
+      - run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Verify provenance and prepare the complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          node tools/container-release.mjs metadata
+          gh attestation verify "oci://ghcr.io/$GITHUB_REPOSITORY@$INDEX_DIGEST" \
+            --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --source-ref refs/heads/main \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --deny-self-hosted-runners
+          node tools/publish-release.mjs prepare
+      - uses: actions/attest@v4
+        with:
+          subject-path: release-files/*
+          create-storage-record: false
+      - name: Verify the uploaded draft and publish the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/publish-release.mjs publish

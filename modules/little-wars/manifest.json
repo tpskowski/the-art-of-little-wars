@@ -1,7 +1,33 @@
 {
   "id": "little-wars",
   "title": "Little Wars",
-  "version": "1.0.0",
+  "version": "1.0.5",
+  "history": [
+    {
+      "version": "1.0.5",
+      "notes": "Removed example forces from the package. Existing forces are unchanged."
+    },
+    {
+      "version": "1.0.4",
+      "notes": "Adds in-app release notes and support for updates during installation."
+    },
+    {
+      "version": "1.0.3",
+      "notes": "Reports changes to gun crews and suggested composition."
+    },
+    {
+      "version": "1.0.2",
+      "notes": "Adds automatic force updates and reports changes to selected profiles and costs."
+    },
+    {
+      "version": "1.0.1",
+      "notes": "Updates the force editor and library presentation."
+    },
+    {
+      "version": "1.0.0",
+      "notes": "Initial release."
+    }
+  ],
   "hostApi": 1,
   "documentSchema": 1,
   "rules": "rules.mjs",
@@ -13,14 +39,8 @@
     "plural": "forces",
     "count": "pieces"
   },
-  "examples": [
-    "examples/balanced.json",
-    "examples/infantry-artillery.json",
-    "examples/all-cavalry.json",
-    "examples/cavalry-artillery.json",
-    "examples/infantry-heavy.json"
-  ],
   "capabilities": [
+    "auto-migrate",
     "print",
     "settings"
   ]

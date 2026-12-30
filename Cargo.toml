@@ -4,3 +4,8 @@ resolver = "3"
 
 [profile.dev]
 debug = 1
+
+# Use the same JS interpreter optimizations in debug and packaged hosts.
+[profile.dev.package.rquickjs-sys]
+opt-level = 2
+debug = false

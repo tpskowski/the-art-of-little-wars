@@ -16,6 +16,11 @@ node_modules/
 *.sqlite-journal
 *.sqlite-shm
 *.sqlite-wal
+*.alwbackup.zip
+*.alwbackup.zip.enc
+*.alwkey
+**/.alw-control/
+**/alw-backups/
 *.log
 
 # Desktop metadata

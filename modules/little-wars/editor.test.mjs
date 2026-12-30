@@ -7,7 +7,7 @@ import { mount } from './ui/index.mjs'
 
 const load = async path => JSON.parse(await readFile(new URL(path, import.meta.url)))
 const catalog = await load('catalog.json')
-const balanced = await load('examples/balanced.json')
+const balanced = await load('../../tests/fixtures/little-wars/balanced.json')
 configure(catalog)
 
 // A DOM-only unit test for the module's public mount/update/dispose contract.

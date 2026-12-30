@@ -3,6 +3,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { zipSync } from 'fflate'
+import pkg from '../package.json' with { type: 'json' }
 
 const demo = process.argv.includes('--demo')
 const windows = process.platform === 'win32'
@@ -23,6 +24,7 @@ async function collect(path) {
 }
 await collect('client/dist')
 files['LICENSE'] = await readFile('LICENSE')
+files['licenses/QuickJS.txt'] = await readFile('server/QuickJS-LICENSE.txt')
 for (const dependency of ['react', 'react-dom', 'scheduler', 'lucide-react']) {
   files['licenses/' + dependency + '.txt'] = await readFile('node_modules/' + dependency + '/LICENSE')
 }
@@ -38,16 +40,17 @@ files['START-HERE.txt'] = Buffer.from([
   '',
   'Extract the entire archive. Run ' + (windows ? launcher : 'sh ' + launcher) + ' from the extracted directory.',
   'Open http://127.0.0.1:4370/ and choose the first administrator username and password.',
-  demo ? 'Open My library and choose New force, then Balanced.' :
-    'Open Administration and install a trusted .lwmod archive. Choose Make default.',
+  demo ? 'From Home, open Little Wars and choose New force.' :
+    'Choose Administration from the account menu and install a trusted .lwmod file or HTTPS link. The game is enabled immediately.',
   'Only install game code from authors you trust. It runs in the signed-in browser.',
   'Press Ctrl+C to stop the server. It prints the data directory during startup.',
-  'Back up that entire directory with the server stopped. Use LW_DATA_DIR to choose another location.',
+  'Use Administration > Backups, or run little-wars backup create full --data-dir "PATH" with the printed data directory.',
+  'Store a verified copy elsewhere. See https://github.com/tpskowski/the-art-of-little-wars/blob/main/docs/backups.md',
   'The normal host and demo use different default directories.',
 ].join('\n') + '\n')
 
 await mkdir('dist', { recursive: true })
-const name = 'dist/little-wars-' + mode + '-' + process.platform + '-' + process.arch + '.zip'
+const name = `dist/little-wars-${mode}-${pkg.version}-${process.platform}-${process.arch}.zip`
 const archive = zipSync(files, { mtime: new Date(2000, 0, 1), level: 6 })
 await writeFile(name, archive)
 console.log(name, archive.length, 'bytes')

@@ -1,0 +1,97 @@
+name: Publish ALW system
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      filename: ${{ steps.package.outputs.filename }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: system
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: tpskowski/the-art-of-little-wars
+          ref: main
+          path: the-art-of-little-wars
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            system/package-lock.json
+            the-art-of-little-wars/package-lock.json
+      - run: rustup default stable
+      - run: npm ci
+        working-directory: the-art-of-little-wars
+      - run: npm run build
+        working-directory: the-art-of-little-wars
+      - run: npm ci
+        working-directory: system
+      - name: Run package checks and isolated host tests
+        working-directory: system
+        run: npm run release
+      - name: Verify retained files and prepare versioned downloads
+        id: package
+        working-directory: system
+        shell: bash
+        run: |
+          id=$(node -p "require('./manifest.json').id")
+          version=$(node -p "require('./manifest.json').version")
+          [[ "$id" =~ ^[a-z][a-z0-9-]*$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          dir="releases/$version"
+          git ls-files --error-unmatch "$dir/$id.lwmod" "$dir/$id.lwmod.sha256"
+          git diff --exit-code HEAD -- releases
+          (cd "$dir" && sha256sum --check "$id.lwmod.sha256")
+          cmp "dist/$id.lwmod" "$dir/$id.lwmod"
+          decision=$(node ../the-art-of-little-wars/tools/release-guards.mjs system)
+          if [[ "$decision" == skip ]]; then
+            echo "Already covered by a stable release" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$decision" == publish ]]
+          filename="$id-$version.lwmod"
+          mkdir ../downloads
+          cp "$dir/$id.lwmod" "../downloads/$filename"
+          # Git Bash marks binary files with '*'. Keep the SDK's two-space format.
+          digest=$(sha256sum "../downloads/$filename" | cut -d ' ' -f1)
+          printf '%s  %s\n' "$digest" "$filename" > "../downloads/$filename.sha256"
+          echo "filename=$filename" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.package.outputs.version != ''
+        with:
+          name: verified-system
+          path: downloads/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: verify
+    if: needs.verify.outputs.version != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-system
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          FILE: ${{ needs.verify.outputs.filename }}
+        run: |
+          sha256sum --check "$FILE.sha256"
+          gh release create "v$VERSION" "$FILE" "$FILE.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$GITHUB_REPOSITORY $VERSION" --generate-notes --latest

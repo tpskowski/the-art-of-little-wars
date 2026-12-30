@@ -4,20 +4,22 @@ import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import assert from 'node:assert/strict'
 
-export async function startServer(data, args = [], distribution) {
+export async function startServer(data, args = [], distribution, packageOrigin = '') {
   const target = process.env.CARGO_TARGET_DIR || 'target'
   const exe = resolve(distribution || resolve(target, 'debug'), process.platform === 'win32' ? 'little-wars.exe' : 'little-wars')
   const child = spawn(exe, args, {
     windowsHide: true,
     cwd: distribution,
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, LW_ADDR: '127.0.0.1:0', LW_DATA_DIR: data, LW_CLIENT_DIR: 'client/dist',
-      LW_SESSION_SECONDS: '3600', LW_SECURE_COOKIE: '0' },
+    // Disposable hosts must never use an operator's recovery key.
+    env: { ...process.env, LW_BACKUP_KEY_FILE: undefined,
+      LW_ADDR: '127.0.0.1:0', LW_DATA_DIR: data, LW_CLIENT_DIR: 'client/dist',
+      LW_SESSION_SECONDS: '3600', LW_SECURE_COOKIE: '0', LW_LOCAL_PACKAGE_ORIGIN: packageOrigin },
   })
   const exit = once(child, 'exit')
   const stop = async () => {
     if (child.exitCode === null && !child.signalCode) child.kill()
-    await exit
+    return exit
   }
   const timer = setTimeout(() => child.kill(), 15000)
   const output = createInterface({ input: child.stdout })

@@ -1,0 +1,25 @@
+services:
+  alw:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 2m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      LW_SESSION_SECONDS: "604800"
+      LW_SECURE_COOKIE: "0" # Set to "1" when serving over HTTPS.
+    ports:
+      - "127.0.0.1:4370:4370"
+    volumes:
+      - library:/data
+    healthcheck:
+      test: ["CMD", "little-wars", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  library:

@@ -1,4 +1,4 @@
-import type { Cost, Data, Finding, Report, Rules } from './index.ts'
+import type { Cost, Data, Finding, ReleaseRef, Report, Rules } from './index.ts'
 
 const encoder = new TextEncoder()
 const text = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
@@ -28,6 +28,8 @@ export function inspect(rules: Rules, doc: Data): Report {
   const result = rules.inspect(structuredClone(doc))
   const summary = result?.summary
   if (!summary || !label(summary.name, 512) ||
+    (summary.subsystem !== undefined && !label(summary.subsystem, 96)) ||
+    (summary.accent !== undefined && (typeof summary.accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(summary.accent))) ||
     (summary.count !== undefined && !unsigned(summary.count)) ||
     (summary.description !== undefined &&
       (typeof summary.description !== 'string' || encoder.encode(summary.description).length > 2048)) ||
@@ -37,4 +39,39 @@ export function inspect(rules: Rules, doc: Data): Report {
     throw new Error('The module returned an unreadable inspection result.')
   }
   return result
+}
+
+// JSON.stringify calls toJSON before a replacer can see the original. Inspect
+// data descriptors first and build a plain copy without invoking user hooks.
+function plainData(value: unknown, path = new Set<object>()): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))) return value
+  const invalid = () => new Error('The updated document contains unsupported values.')
+  if (!value || typeof value !== 'object' || path.has(value)) throw invalid()
+  const array = Array.isArray(value)
+  const prototype = Object.getPrototypeOf(value)
+  if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) throw invalid()
+  path.add(value)
+  const keys = Reflect.ownKeys(value).filter(key => !array || key !== 'length')
+  if (array && keys.length !== value.length) throw invalid()
+  const entries = keys.map((key, index) => {
+    const field = Object.getOwnPropertyDescriptor(value, key)
+    if (typeof key !== 'string' || (array && key !== String(index)) || !field?.enumerable || !('value' in field)) {
+      throw invalid()
+    }
+    return [key, plainData(field.value, path)] as const
+  })
+  path.delete(value)
+  return array ? entries.map(([, item]) => item) : Object.fromEntries(entries)
+}
+
+export function migrate(rules: Rules, from: ReleaseRef, original: Data, previousCatalog?: unknown) {
+  if (typeof rules.migrate !== 'function') throw new Error('This release has no migration tool.')
+  const result = rules.migrate(structuredClone(from), structuredClone(original), structuredClone(previousCatalog))
+  const changes = plainData(result?.changes)
+  if (!Array.isArray(changes) || !changes.every(text)) {
+    throw new Error('This release returned an unreadable update report.')
+  }
+  const document = plainData(result.document) as Data
+  return { document, changes, report: inspect(rules, document) }
 }

@@ -33,6 +33,7 @@ export class SaveQueue {
   readonly options: Options
   private state: State
   private sequence = 0
+  private recoveryBase?: number
   private past: Data[] = []
   private future: Data[] = []
   private listeners = new Set<() => void>()
@@ -66,7 +67,7 @@ export class SaveQueue {
     const { persist = storeDraft, forget = forgetDraft, account, roster } = this.options
     const draft = clear ? undefined : {
       key: this.key, token: uniqueKey(), account, roster: roster.id, release: roster.release,
-      revision, document, name: report.summary.name, time: Date.now(),
+      revision: this.recoveryBase ?? revision, document, name: report.summary.name, time: Date.now(),
     }
     // Order IDB operations exactly like edits, including the clear after a save.
     this.journal = this.journal.then(async () => {
@@ -81,6 +82,8 @@ export class SaveQueue {
     this.sequence++
     let { status, message } = this.state
     if (recovered) {
+      // Keep the original base through edits, undo and subsequent recoveries.
+      this.recoveryBase = recovered.revision
       status = recovered.revision === this.state.revision ? 'recovered' : 'conflict'
       message = status === 'conflict' ? 'This draft was based on an older revision.' : 'Review the recovered draft before saving.'
     } else if (status === 'saved' || status === 'pending' || status === 'saving') {
@@ -153,9 +156,19 @@ export class SaveQueue {
     }
     // A delayed response acknowledges the snapshot we sent, never more recent edits.
     const upToDate = sequence === this.sequence
+    this.recoveryBase = undefined
     this.update({ revision: receipt.revision, status: upToDate ? 'saved' : 'pending', message: undefined })
     void this.remember(upToDate)
     if (!this.closed) this.options.committed(receipt, summarize(report))
+  }
+
+  async saveCopy<T>(create: (edit: Edit) => Promise<T>) {
+    const sequence = this.sequence
+    const { document, report } = this.state
+    const copy = await create({ document, summary: summarize(report) })
+    if (this.closed || sequence !== this.sequence) return
+    await this.discard()
+    return copy
   }
 
   /** Closing never discards an unsynced draft (sign-out, navigation, session expiry). */
@@ -170,4 +183,8 @@ export class SaveQueue {
     await this.inFlight
     await this.remember(true)
   }
+}
+
+export function canReviewDraft(queue?: SaveQueue) {
+  return !queue || queue.get().status === 'saved'
 }

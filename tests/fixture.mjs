@@ -10,7 +10,7 @@ export async function fixture(version = '1.0.0', overrides = {}) {
     id: 'test-field', title: 'Test field', version, hostApi: 1, documentSchema: 1,
     catalog: 'catalog.json', rules: 'rules.mjs', ui: 'ui/index.mjs', styles: 'ui/style.css',
     labels: { singular: 'note', plural: 'notes', count: 'entries' },
-    ...(version === '2.0.0' ? { capabilities: ['migrate'] } : {}),
+    ...(version === '2.0.0' ? { capabilities: ['auto-migrate'] } : {}),
   }
   const files = {
     'manifest.json': JSON.stringify(manifest),
@@ -21,7 +21,7 @@ export async function fixture(version = '1.0.0', overrides = {}) {
       '  if (typeof doc.text !== "string") throw Error("Expected a note")',
       '  return { status: "valid", findings: [], summary: { name: doc.text.trim() || "New note" } }',
       '}',
-      'export function migrate(from, doc) { return { document: doc, changes: ["Keep note text"] } }',
+      'export function migrate(from, doc) { return { document: doc, changes: [] } }',
     ].join('\n'),
     'ui/index.mjs': [
       'export function mount(root, session) {',
@@ -39,6 +39,8 @@ export async function fixture(version = '1.0.0', overrides = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'lw-test-'))
   try {
     await mkdir(join(dir, 'ui'))
+    await mkdir(join(dir, 'legions'))
+    await mkdir(join(dir, 'assets/library/subsystems'), { recursive: true })
     for (const [name, body] of Object.entries(files)) await writeFile(join(dir, name), body)
     return await packDirectory(dir)
   } finally {

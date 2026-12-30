@@ -134,6 +134,19 @@ pub async fn admin_only(
 }
 
 impl Host {
+    /// Use the same validation, password hashing and atomic first-account insert
+    /// as browser setup, without creating a session or opening a listener.
+    pub async fn init_admin(
+        &self,
+        username: String,
+        password: String,
+    ) -> std::result::Result<(), String> {
+        register(self, Credentials { username, password }, true)
+            .await
+            .map(|_| ())
+            .map_err(|err| err.1)
+    }
+
     pub async fn needs_setup(&self) -> std::result::Result<bool, sqlx::Error> {
         sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM accounts)")
             .fetch_one(&self.db)
