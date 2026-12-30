@@ -1,14 +1,45 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
-import { configure, countLimit, create, inspect, points, timeFor } from './rules.mjs'
+import { configure, countLimit, create, inspect, migrate, points, timeFor } from './rules.mjs'
 
 const json = async path => JSON.parse(await readFile(new URL(path, import.meta.url)))
 const catalog = await json('catalog.json')
 configure(catalog)
-const manifest = await json('manifest.json')
-const samples = await Promise.all(manifest.examples.map(json))
+const samples = await Promise.all(["balanced.json","infantry-artillery.json","all-cavalry.json","cavalry-artillery.json","infantry-heavy.json"].map(name => json('../../tests/fixtures/little-wars/' + name)))
 const [balanced] = samples
+
+test('changing a rule with an ongoing warning still explains the impact on selected guns', () => {
+  const from = { id: 'little-wars', documentSchema: 1 }
+  const previous = structuredClone(catalog)
+  previous.guidance.crew = 3
+  previous.guidance.infantryPerGun = [18, 25]
+  const force = { ...create(), infantry: 12, guns: 5 }
+  configure(previous)
+  const before = inspect(force)
+  configure(catalog)
+  const after = inspect(force)
+  assert.deepEqual(before.cost, after.cost)
+  assert.equal(before.status, after.status)
+  assert.match(before.findings.find(f => f.code === 'force.crew').message, /4 guns/)
+  assert.match(after.findings.find(f => f.code === 'force.crew').message, /3 guns/)
+  const { changes } = migrate(from, force, previous)
+  assert.match(changes[0], /from 3 to 4/)
+  assert.match(changes[1], /18–25 to 20–25/)
+  assert.deepEqual(migrate(from, { ...force, guns: 0 }, previous).changes, [])
+})
+
+test('migration keeps selections and reports only affected profiles and prices', () => {
+  const from = { id: 'little-wars', version: '1.0.0', documentSchema: 1 }
+  const previous = structuredClone(catalog)
+  assert.deepEqual(migrate(from, balanced, previous), { document: balanced, changes: [] })
+  previous.pieces[0].description = 'Former profile'
+  assert.deepEqual(migrate(from, balanced, previous).changes, ['Infantry profile changed.'])
+  previous.pieces[0].price = 3
+  assert.equal(migrate(from, balanced, previous).changes.length, 2)
+  assert.deepEqual(migrate(from, samples[2], previous).changes, [])
+  assert.throws(() => migrate({ ...from, documentSchema: 2 }, balanced, previous))
+})
 
 test('the five reference forces all total exactly 150 points', () => {
   assert.deepEqual(samples.map(f => [f.infantry, f.cavalry, f.guns]), [

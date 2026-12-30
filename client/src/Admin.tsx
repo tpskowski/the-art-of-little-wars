@@ -1,27 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
-import { Box, Check, CircleOff, FileArchive, PackageOpen, Plus, Trash2, Upload, UserPlus } from 'lucide-react'
-import { errorMessage } from './api.ts'
+import { useEffect, useState } from 'react'
+import { Box, CircleOff, PackageOpen, Plus, RefreshCw, Trash2, Upload, UserPlus } from 'lucide-react'
+import { errorMessage, latestAvailable } from './api.ts'
 import type { Account, Release } from './api.ts'
+import { PackageDialog } from './PackageDialog.tsx'
+import { Backups } from './Backups.tsx'
+import { rememberPackage } from './packageFiles.ts'
 import { Busy, Credentials, Dialog, Problem, useTask, When } from './ui.tsx'
 import { useWorkspace } from './workspace.ts'
 
-type Action = 'default' | 'enable' | 'retire' | 'disable' | 'remove'
-type Prompt = { action: Action; release: Release } | { action: 'install'; file: File }
-const actions = {
-  default: 'Make default', enable: 'Enable', retire: 'Stop new lists',
-  disable: 'Disable', remove: 'Remove', install: 'Install package',
-}
+type Action = 'enable' | 'disable' | 'remove'
+type Prompt = { action: Action; release: Release } | { action: 'package'; release?: Release }
+const actions = { enable: 'Enable', disable: 'Disable', remove: 'Remove' }
 
-export function Admin({ accounts }: { accounts: boolean }) {
+export function Admin({ accounts, backups }: { accounts: boolean; backups: boolean }) {
   return <div className="appear">
     <div className="page-heading">
       <h1>Administration</h1>
     </div>
     <nav aria-label="Administration" className="tabs">
-      <a href="#/admin" aria-current={!accounts ? 'page' : undefined}>Game systems</a>
+      <a href="#/admin" aria-current={!accounts && !backups ? 'page' : undefined}>Game systems</a>
       <a href="#/admin/accounts" aria-current={accounts ? 'page' : undefined}>Accounts</a>
+      <a href="#/admin/backups" aria-current={backups ? 'page' : undefined}>Backups</a>
     </nav>
-    {accounts ? <Players /> : <Systems />}
+    {backups ? <Backups /> : accounts ? <Players /> : <Systems />}
   </div>
 }
 
@@ -58,10 +59,10 @@ function Players() {
 }
 
 function Systems() {
-  const { api, index, notify, refresh } = useWorkspace()
+  const { api, account, index, notify, refresh } = useWorkspace()
   const [releases, setReleases] = useState<Release[]>()
   const [prompt, setPrompt] = useState<Prompt>()
-  const fileInput = useRef<HTMLInputElement>(null)
+  const latest = latestAvailable(releases ?? [])
   const [error, setError] = useState('')
   const task = useTask()
   function load() {
@@ -73,58 +74,45 @@ function Systems() {
     task.setError('')
     setPrompt(next)
   }
-  function upload(file?: File) {
-    if (!file) return
-    if (!file.name.toLowerCase().endsWith('.lwmod') || file.size > 24 * 1024 * 1024) {
-      setError('Choose a .lwmod archive up to 24 MiB.')
-      return
-    }
-    setError('')
-    ask({ action: 'install', file })
-  }
-  async function apply(value: Prompt) {
-    if (value.action === 'install') {
-      const added = await api.install(value.file)
-      notify(added.manifest.title + ' ' + added.manifest.version + ' installed.')
-    } else if (value.action === 'remove') {
-      await api.remove(value.release.digest)
-      notify('Release removed.')
-    } else {
-      await api.change(value.release.digest, value.action)
-      notify({
-        default: 'New lists will use this release.',
-        enable: 'Release enabled for existing lists.',
-        retire: 'New lists are paused for this game.',
-        disable: 'Release disabled. Backups are still available.',
-      }[value.action])
-    }
+  function done() {
     ask()
     load()
     refresh()
   }
+  async function apply(value: { action: Action; release: Release }) {
+    if (value.action === 'remove') {
+      await api.remove(value.release.digest)
+      await rememberPackage(account.id, value.release.digest)
+      notify('Release removed.')
+    } else {
+      await api.change(value.release.digest, value.action)
+      notify({
+        enable: 'Release enabled.',
+        disable: 'Release disabled. Backups are still available.',
+      }[value.action])
+    }
+    done()
+  }
 
   return <section>
     <div className="section-heading">
-      <div><h2>Installed releases</h2><p>Make a release the default to use it for new lists.</p></div>
-      <input hidden ref={fileInput} type="file" accept=".lwmod" aria-label="Game package" onChange={event => {
-        upload(event.target.files?.[0]); event.target.value = ''
-      }} />
-      <button className="primary" onClick={() => fileInput.current?.click()}><Upload /> Install package</button>
+      <div><h2>Installed releases</h2><p>New lists use the newest enabled version. Earlier releases support draft recovery.</p></div>
+      <button className="primary" onClick={() => ask({ action: 'package' })}><Upload /> Install package</button>
     </div>
     <Problem retry={load}>{error}</Problem>
     {!releases && !error && <Busy />}
     {releases?.length === 0 && <div className="admin-empty">
       <PackageOpen /><h3>No game systems installed</h3>
-      <p>Select a trusted <strong>.lwmod</strong> archive to add your first game.</p>
+      <p>Choose a trusted <strong>.lwmod</strong> file or enter its URL to add your first game.</p>
     </div>}
     <ul className="rows">
-      {releases?.map(release => {
-        const { digest, manifest, isDefault, enabled, available } = release
+      {releases?.map((release, i) => {
+        const { digest, manifest, enabled, available } = release
+        const newest = releases[i - 1]?.manifest.id !== manifest.id
         const button = (action: Action) => <button
-          className={action === 'default' ? 'primary' : action === 'remove' ? 'danger secondary' : 'secondary'}
+          className={action === 'remove' ? 'danger secondary' : 'secondary'}
           onClick={() => ask({ action, release })}>
-          {action === 'remove' ? <Trash2 /> : action === 'disable' ? <CircleOff /> :
-            action === 'default' ? <Check /> : action === 'enable' && <Plus />}
+          {action === 'remove' ? <Trash2 /> : action === 'disable' ? <CircleOff /> : <Plus />}
           {actions[action]}
         </button>
         return <li key={digest} className="release-row">
@@ -133,39 +121,34 @@ function Systems() {
             <h3>{manifest.title} <span>v{manifest.version}</span></h3>
             <div className={'release-status ' + (enabled && available ? 'on' : '')}>
               {!available ? 'Files missing · reinstall the original package' :
-                isDefault ? 'Default for new lists' : enabled ? 'Enabled for existing lists' : 'Disabled'}
+                !enabled ? 'Disabled' : latest.get(manifest.id) === release ? 'Enabled · New lists' : 'Enabled'}
             </div>
             <details>
               <summary>Release details</summary>
               <p>{manifest.id} · Host API {manifest.hostApi} · Document schema {manifest.documentSchema}</p>
               <p>Installed <When time={release.installedAt * 1000} /></p>
+              {(release.sourceUrl || release.sourceFile) && <p>Source · {release.sourceUrl ?? release.sourceFile}</p>}
               <code>SHA-256 {digest}</code>
             </details>
           </div>
           <div className="actions">
-            {available && !isDefault && button('default')}
+            {newest && <button className="secondary" onClick={() => ask({ action: 'package', release })}>
+              <RefreshCw /> Update
+            </button>}
             {available && !enabled && button('enable')}
-            {isDefault && button('retire')}
             {button(enabled ? 'disable' : 'remove')}
           </div>
         </li>
       })}
     </ul>
-    {prompt && <Dialog title={actions[prompt.action]} close={() => ask()} busy={task.busy}>
-      {prompt.action === 'install' ? <>
-        <div className="file-name"><FileArchive />{prompt.file.name}</div>
-        <p>Install only packages from authors you trust. The editor runs in each player’s browser with access to their library.</p>
-        <p>New releases start disabled. You can make one the default after installing it.</p>
-      </> : <>
-        <h3>{prompt.release.manifest.title} · v{prompt.release.manifest.version}</h3>
-        <p>{{
-          default: 'New lists will use this version. Existing lists keep their original release.',
-          enable: 'Players can open lists pinned to this release. This keeps the current default for new lists.',
-          retire: 'Pause new lists for this game. Players can still edit their existing lists.',
-          disable: 'Players will lose access to this editor. They can still download their saved lists as JSON.',
-          remove: 'Delete this release from the server. If any saved list uses it, the release will be kept.',
-        }[prompt.action]}</p>
-      </>}
+    {prompt?.action === 'package' && <PackageDialog release={prompt.release} close={() => ask()} done={done} />}
+    {prompt && prompt.action !== 'package' && <Dialog title={actions[prompt.action]} close={() => ask()} busy={task.busy}>
+      <h3>{prompt.release.manifest.title} · v{prompt.release.manifest.version}</h3>
+      <p>{{
+        enable: 'Players can open lists saved with this release. New lists use the newest enabled version.',
+        disable: 'Players will lose access to this editor and cannot recover drafts from this version until it is enabled again.',
+        remove: 'Check that players have saved their drafts first. The server can detect saved lists, but cannot see drafts on other devices. Draft recovery will require reinstalling this exact package.',
+      }[prompt.action]}</p>
       <Problem>{task.error}</Problem>
       <div className="actions end">
         <button className="secondary" disabled={task.busy} onClick={() => ask()}>Cancel</button>

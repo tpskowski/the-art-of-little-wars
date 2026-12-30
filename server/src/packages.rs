@@ -1,4 +1,4 @@
-//! The server reads the package format only. Game code runs in the browser.
+//! Validate the package before publication or isolated conversion.
 use crate::error::{Error, Result};
 use serde::{
     Deserialize, Serialize,
@@ -18,14 +18,19 @@ pub const ARCHIVE_LIMIT: usize = 24 * 1024 * 1024;
 const EXPANDED_LIMIT: u64 = 64 * 1024 * 1024;
 const FILE_LIMIT: u64 = 12 * 1024 * 1024;
 const ENTRY_LIMIT: usize = 2048;
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
 pub type Inventory = BTreeMap<String, String>;
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Manifest {
     pub id: String,
     pub title: String,
     pub version: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub epoch: u32,
     pub host_api: u32,
     pub document_schema: u32,
     pub rules: String,
@@ -37,9 +42,20 @@ pub struct Manifest {
     pub examples: Vec<String>,
     #[serde(default)]
     pub capabilities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<HistoryEntry>,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct HistoryEntry {
+    pub version: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub epoch: u32,
+    pub notes: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Labels {
     pub singular: String,
@@ -100,6 +116,16 @@ pub fn media_type(name: &str) -> Option<&'static str> {
     })
 }
 
+pub fn valid_system_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && !id.starts_with('-')
+        && !id.ends_with('-')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 fn validate(manifest: &Manifest, inventory: &Inventory) -> Result<()> {
     let m = manifest;
     if m.host_api != 1 || m.document_schema == 0 {
@@ -107,19 +133,31 @@ fn validate(manifest: &Manifest, inventory: &Inventory) -> Result<()> {
             "This server supports host API 1 and positive document schema versions.",
         ));
     }
-    if m.id.is_empty()
-        || m.id.len() > 64
-        || m.id.starts_with('-')
-        || m.id.ends_with('-')
-        || !m
-            .id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    if !valid_system_id(&m.id)
         || m.version.len() > 64
         || semver::Version::parse(&m.version).is_err()
     {
         return Err(Error::invalid(
             "The system ID or release version is invalid.",
+        ));
+    }
+    let mut seen = HashSet::new();
+    for entry in &m.history {
+        if entry.version.len() > 64
+            || semver::Version::parse(&entry.version).is_err()
+            || !seen.insert(&entry.version)
+            || entry.notes.trim().is_empty()
+            || entry.notes.chars().count() > 4096
+            || (entry.version == m.version && entry.epoch != m.epoch)
+            || crate::releases::precedence(entry.epoch, &entry.version)
+                > crate::releases::precedence(m.epoch, &m.version)
+        {
+            return Err(Error::invalid("Invalid game version history."));
+        }
+    }
+    if !seen.is_empty() && !seen.contains(&m.version) {
+        return Err(Error::invalid(
+            "Include release notes for the current version.",
         ));
     }
     for field in [
@@ -134,10 +172,12 @@ fn validate(manifest: &Manifest, inventory: &Inventory) -> Result<()> {
             ));
         }
     }
-    if m.capabilities
-        .iter()
-        .any(|s| !matches!(s.as_str(), "print" | "settings" | "migrate"))
-    {
+    if m.capabilities.iter().any(|s| {
+        !matches!(
+            s.as_str(),
+            "print" | "settings" | "migrate" | "auto-migrate"
+        )
+    }) {
         return Err(Error::invalid("Unsupported module capability."));
     }
     for values in [&m.capabilities, &m.examples] {

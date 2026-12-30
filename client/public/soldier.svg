@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="white" viewBox="0 0 64 64">
+  <title>The Art of Little Wars</title>
+  <style>
+    #white:target path { fill: #fff; }
+    #red:target path { fill: #be3b2b; }
+  </style>
+  <!-- Use solid paths with transparent cutouts for browser tabs and the Windows tray. -->
+  <g id="red">
+    <path fill="#000" d="
+      M7 13l21-3V8a7 7 0 1 1 14 0h3v15L11 28z
+      M31 14l-6 5 7 4 5-5z
+      M12 32l33-5 6 3-8 3 6 8-4 2-1 7-12 8-13-10v-2z
+      M23 36l8 11 10-1 1-3q-5 2-12-1 5 0 8-3 3-1 7 1l-5-7z
+      M34 36.5a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 1 0-3.6 0z
+      M9 51l19 13H3q1-9 6-13z
+      M52 53q5 3 6 11H35z"/>
+  </g>
+</svg>

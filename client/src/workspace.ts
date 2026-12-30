@@ -13,7 +13,10 @@ export type Workspace = {
   drafts: Draft[]
   storageError: boolean
   refresh: () => void
+  navigate: (href: string, replace?: boolean) => void
   committed: (receipt: Receipt, summary: Summary) => void
+  setActiveName: (name?: string) => void
+  listActions: HTMLDivElement | null
   notify: (message: string) => void
 }
 
@@ -23,25 +26,33 @@ export function useWorkspace() {
   return useContext(WorkspaceContext)!
 }
 
-export function parseRoute(hash: string) {
+// One path segment keeps relative client and API URLs rooted at the same
+// directory on both a direct visit and a prefix-stripping reverse proxy.
+export function parseRoute(href: string) {
+  const { pathname, searchParams, hash } = new URL(href)
   const [path, query] = hash.slice(1).split('?')
-  const params = new URLSearchParams(query)
-  const match = /^\/systems\/([a-z0-9-]+)(?:\/lists\/([a-z0-9-]+))?$/.exec(path)
+  const legacy = /^\/systems\/([a-z0-9-]+)(?:\/lists\/([a-z0-9-]+))?$/.exec(path)
+  const params = legacy || path === '/' ? new URLSearchParams(query) : searchParams
+  const system = legacy?.[1] ?? /\/([a-z0-9-]+)$/.exec(pathname)?.[1]
+  const roster = legacy?.[2] ?? params.get('list')
+  const archive = params.has('archive')
   return {
-    admin: path === '/admin' || path === '/admin/accounts',
+    admin: path === '/admin' || path === '/admin/accounts' || path === '/admin/backups',
+    backups: path === '/admin/backups',
     accounts: path === '/admin/accounts',
-    system: match?.[1], roster: match?.[2],
-    archive: params.has('archive'),
+    system, versions: params.has('versions'),
+    roster: system && roster && /^[a-z0-9-]+$/.test(roster) ? roster : undefined,
+    all: !system && (archive || params.has('lists')),
     draft: params.get('draft'),
   }
 }
 
-export function libraryUrl(system?: string, archived?: boolean) {
-  return (system ? '#/systems/' + system : '#/') + (archived ? '?archive' : '')
+export function libraryUrl(system?: string) {
+  return './' + (system ?? '') + (system ? '' : '?lists')
 }
 
 export function rosterUrl(system: string, id: string, draft?: string) {
-  return libraryUrl(system) + '/lists/' + id + (draft ? '?draft=' + draft : '')
+  return libraryUrl(system) + '?list=' + id + (draft ? '&draft=' + encodeURIComponent(draft) : '')
 }
 
 export function pref(key: string, value?: string) {

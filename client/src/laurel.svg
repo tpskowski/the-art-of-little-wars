@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 92">
+  <defs>
+    <g id="branch">
+      <path fill="none" stroke="black" stroke-width="1.8" d="M68 88C32 79 11 55 22 21"/>
+      <path d="M21 25Q17 12 31 5Q29 18 21 25M19 38Q8 30 11 16Q19 23 19 38M19 39Q20 25 32 21Q29 33 19 39
+        M21 52Q7 47 4 32Q16 36 21 52M22 51Q19 40 30 31Q31 42 22 51
+        M28 65Q13 63 7 50Q21 51 28 65M29 64Q22 51 31 42Q34 53 29 64
+        M40 75Q22 78 15 65Q30 63 40 75M40 74Q29 66 34 52Q41 60 40 74
+        M54 82Q42 91 29 81Q40 76 54 82M54 82Q42 77 42 65Q50 69 54 82"/>
+    </g>
+    <g id="sword" transform="rotate(42 60 42)">
+      <path fill-rule="evenodd" d="M60 -5 64 6 63 62H57L56 6ZM60 3 59 59H60.6Z"/>
+      <path d="M47 60Q60 65 73 60L74 63Q60 69 46 63ZM57 66H63L62 79H58Z"/>
+      <circle cx="60" cy="80" r="3.6"/><circle cx="47" cy="61" r="2.2"/><circle cx="73" cy="61" r="2.2"/>
+    </g>
+  </defs>
+  <use href="#branch"/><use href="#branch" transform="translate(120) scale(-1 1)"/>
+  <use href="#sword"/><use href="#sword" transform="translate(120) scale(-1 1)"/>
+  <path d="M60 5 62 11 69 11 63.5 15 65.5 22 60 18 54.5 22 56.5 15 51 11 58 11Z"/>
+</svg>

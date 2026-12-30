@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { unzipSync } from 'fflate'
 import { api, startServer } from './server.mjs'
+import pkg from '../package.json' with { type: 'json' }
 
 for (const kind of ['host', 'demo']) {
   test('standalone ' + kind + ' ZIP starts from a clean directory', async t => {
-    const zip = 'dist/little-wars-' + kind + '-' + process.platform + '-' + process.arch + '.zip'
+    const zip = `dist/little-wars-${kind}-${pkg.version}-${process.platform}-${process.arch}.zip`
     const files = unzipSync(await readFile(zip))
     const demo = kind === 'demo'
     assert.equal('little-wars.lwmod' in files, demo)
@@ -30,6 +31,9 @@ for (const kind of ['host', 'demo']) {
     assert.equal(new TextDecoder().decode(launcher).includes('--demo little-wars.lwmod'), demo)
     server = await startServer(join(root, 'data'), demo ? ['--demo', 'little-wars.lwmod'] : [], dir)
     const response = await fetch(server.base)
+    const { data: health } = await api(server.base)('health')
+    assert.equal(health.version, pkg.version)
+    assert.equal(health.build, process.env.ALW_BUILD_REVISION || 'unknown')
     assert.equal(response.status, 200)
     const page = await response.text()
     assert.match(page, /The Art of Little Wars/)
@@ -57,7 +61,7 @@ for (const kind of ['host', 'demo']) {
     assert.equal(releases.length, demo ? 1 : 0)
     if (demo) {
       assert.equal(releases[0].manifest.id, 'little-wars')
-      assert.ok(releases[0].available && releases[0].isDefault)
+      assert.ok(releases[0].available && releases[0].enabled)
       assert.deepEqual(Buffer.from(files['little-wars.lwmod']), await readFile('dist/little-wars.lwmod'))
     }
   })

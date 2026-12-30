@@ -8,6 +8,7 @@ export interface Manifest {
   id: string
   title: string
   version: string
+  epoch?: number
   hostApi: 1
   documentSchema: number
   rules: string
@@ -16,7 +17,8 @@ export interface Manifest {
   styles: string
   labels: { singular: string; plural: string; count: string }
   examples?: string[]
-  capabilities?: ('print' | 'settings' | 'migrate')[]
+  history?: { epoch?: number; version: string; notes: string }[]
+  capabilities?: ('print' | 'settings' | 'migrate' | 'auto-migrate')[]
 }
 
 export interface ReleaseRef {
@@ -52,18 +54,34 @@ export interface Finding {
 
 export interface Report {
   status: Status
-  summary: { name: string; description?: string; count?: number }
+  summary: { name: string; description?: string; subsystem?: string; accent?: string; count?: number }
   cost?: Cost
   findings: Finding[]
 }
 
+export interface Migration {
+  document: Data
+  /** Only effects on saved selections. An empty array means no game-specific impact. */
+  changes: string[]
+}
+
+export interface Subsystem {
+  id: string
+  title: string
+  /** Optional release-relative title card, including the title in the artwork. */
+  card?: string
+}
+
 export interface Rules {
+  /** New lists only. The host passes the selected id to create as setup.subsystem. */
+  subsystems?: readonly Subsystem[]
   /** Called once before create or inspect. Catalog data is pinned to this release. */
   configure?(catalog: unknown): void
   create(setup: Data): Data
   /** Throw on a structurally unreadable document. Invalid forces still return reports. */
   inspect(document: Data): Report
-  migrate?(from: ReleaseRef, document: Data): { document: Data; changes: string[] }
+  /** Required for auto-migrate. Preserve every choice, including discontinued items. */
+  migrate?(from: ReleaseRef, document: Data, previousCatalog?: unknown): Migration
 }
 
 export interface Snapshot {

@@ -64,7 +64,8 @@ export function template(catalog) {
     '<details class="rules"><summary>Scenario rules and source</summary>',
     '<p>This preset uses one of the force selection methods in <em>Little Wars</em>. Spend exactly ' + points(preset.target) +
       ' points. Incomplete and over-budget forces can be saved.</p>',
-    '<p>Each gun needs four soldiers nearby to move or fire. The move estimate allows one minute per 30 soldiers, plus one minute per gun.</p>',
+    '<p>Each gun needs ' + catalog.guidance.crew + ' soldiers nearby to move or fire. The move estimate allows ' +
+      catalog.guidance.secondsPerSoldier + ' seconds per soldier, plus ' + catalog.guidance.secondsPerGun + ' seconds per gun.</p>',
     '<a href="' + catalog.source + '" target="_blank" rel="noopener noreferrer">H. G. Wells, Little Wars · Chapter III ↗</a></details>',
     '</section>',
     '<section class="muster" aria-label="Muster sheet" hidden>',

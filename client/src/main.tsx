@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, Check, ChevronDown, LogOut, Monitor, Moon, Settings2, Sun, UserRound } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { client, errorMessage, refreshIndex } from './api.ts'
 import type { Account, Index, Receipt, SessionInfo, Summary } from './api.ts'
 import { draftsFor, uniqueKey, watchClearedDrafts } from './drafts.ts'
 import type { Draft } from './drafts.ts'
 import type { SaveQueue } from './queue.ts'
+import { Masthead, title } from './Masthead.tsx'
+import { ThemePicker, type Preference } from './ThemePicker.tsx'
 import { Admin } from './Admin.tsx'
-import { Library } from './Library.tsx'
+import { Library, VersionHistory } from './Library.tsx'
 import { EditorPage } from './Editor.tsx'
-import { Busy, Credentials, flag, picture, Problem } from './ui.tsx'
+import { Busy, Credentials, picture, Problem } from './ui.tsx'
 import { parseRoute, pref, WorkspaceContext } from './workspace.ts'
 import './base.css'
 import './workspace.css'
+import './library.css'
+import './theme-picker.css'
 
 const guest = client()
-const title = 'The Art of Little Wars'
 
 function App() {
   const [info, setInfo] = useState<SessionInfo>()
@@ -30,7 +33,7 @@ function App() {
     setExpired(expired)
     setInfo({ account: null, needsSetup: false })
     if (!expired) {
-      history.replaceState(null, '', '#/')
+      history.replaceState(null, '', './')
       pref('session-change', uniqueKey())
     }
     document.documentElement.removeAttribute('data-theme')
@@ -48,7 +51,7 @@ function App() {
           <img src={picture} alt="A painted toy lancer, infantry and field gun in the English countryside" fetchPriority="high" />
         </div>
         <section className="entry-form">
-          <div className="entry-ornament"><img src={flag} alt="" /></div>
+          <img className="entry-ornament" src="./standard.svg" alt="" />
           <h2>{setup ? 'Set up your library' : 'Welcome back'}</h2>
           <p>{setup ? 'Create the first administrator to install games and add players.' :
             expired ? 'Your session ended. Sign in again to continue.' : 'Sign in to your army library.'}</p>
@@ -68,53 +71,25 @@ function App() {
   </main>
 }
 
-const themes = { light: Sun, dark: Moon, system: Monitor }
-type Preference = keyof typeof themes
-
-function AccountMenu({ account, current, choose, logout }: {
-  account: Account; current: Preference; choose: (mode: Preference) => void; logout: () => void
-}) {
-  const [open, setOpen] = useState(false)
-  const menu = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    function outside(event: Event) { if (!menu.current?.contains(event.target as Node)) setOpen(false) }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('focusin', outside)
-    }
-  }, [open])
-  return <div ref={menu} className="account-menu" onKeyDown={e => {
-    if (e.key === 'Escape') { setOpen(false); menu.current?.querySelector('button')?.focus() }
-  }}>
-    <button aria-label={'Account menu for ' + account.username} aria-expanded={open} onClick={() => setOpen(!open)}>
-      <UserRound /><span>{account.username}</span><ChevronDown />
-    </button>
-    {open && <div className="account-options">
-      <strong>{account.username}</strong>
-      <small>{account.role === 'admin' ? 'Administrator' : 'Player'}</small>
-      <div className="theme-switch" role="group" aria-label="Theme">
-        {(Object.keys(themes) as Preference[]).map(mode => {
-          const Icon = themes[mode]
-          return <button title={mode + ' theme'} aria-pressed={current === mode} key={mode}
-            onClick={() => choose(mode)}><Icon /> {mode}</button>
-        })}
-      </div>
-      <button className="sign-out" onClick={() => { setOpen(false); logout() }}><LogOut /> Sign out</button>
-    </div>}
-  </div>
-}
-
 function Workspace({ account, leave }: { account: Account; leave: (expired: boolean) => void }) {
   const [queues] = useState(() => new Map<string, SaveQueue>())
   const [index, setIndex] = useState<Index>()
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [storageError, setStorageError] = useState(false)
   const [error, setError] = useState('')
+  const [activeName, setActiveName] = useState<string>()
+  const [listActions, setListActions] = useState<HTMLDivElement | null>(null)
   const [toast, notify] = useState('')
-  const [hash, setHash] = useState(location.hash)
+  const [url, setUrl] = useState(location.href)
+  const onLocationChange = useCallback(() => {
+    setUrl(location.href)
+    window.scrollTo(0, 0)
+  }, [])
+  const navigate = useCallback((href: string, replace = false) => {
+    if (replace) history.replaceState(null, '', href)
+    else if (new URL(href, location.href).href !== location.href) history.pushState(null, '', href)
+    onLocationChange()
+  }, [onLocationChange])
   const [reload, setReload] = useState(0)
   const refresh = useCallback(() => setReload(n => n + 1), [])
   const committed = useCallback((receipt: Receipt, summary: Summary) => {
@@ -127,7 +102,7 @@ function Workspace({ account, leave }: { account: Account; leave: (expired: bool
       return { ...previous, lists: lists.sort((a, b) => b.updatedAt - a.updatedAt) }
     })
   }, [])
-  const route = parseRoute(hash)
+  const route = parseRoute(url)
   const admin = route.admin && account.role === 'admin'
   const active = useRef(true)
   const api = useMemo(() => client({ account, expired: () => { if (active.current) leave(true) } }), [account, leave])
@@ -138,7 +113,9 @@ function Workspace({ account, leave }: { account: Account; leave: (expired: bool
   })
   const [media] = useState(() => matchMedia('(prefers-color-scheme: dark)'))
   const [dark, setDark] = useState(media.matches)
-  const theme = preference === 'system' ? dark ? 'dark' : 'light' : preference
+  const [preview, setPreview] = useState<Preference>()
+  const mode = preview ?? preference
+  const theme = mode === 'system' ? dark ? 'dark' : 'light' : mode
 
   useEffect(() => watchClearedDrafts(key => {
     setDrafts(drafts => drafts.filter(draft => draft.key !== key))
@@ -161,7 +138,6 @@ function Workspace({ account, leave }: { account: Account; leave: (expired: bool
   }, [media, theme])
 
   useEffect(() => {
-    const navigate = () => { setHash(location.hash); window.scrollTo(0, 0) }
     const sync = () => { if (!document.hidden) refresh() }
     function protect(event: BeforeUnloadEvent) {
       if ([...queues.values()].some(q => q.get().status !== 'saved')) {
@@ -169,7 +145,8 @@ function Workspace({ account, leave }: { account: Account; leave: (expired: bool
         event.returnValue = true
       }
     }
-    window.addEventListener('hashchange', navigate)
+    window.addEventListener('popstate', onLocationChange)
+    window.addEventListener('hashchange', onLocationChange)
     window.addEventListener('online', sync)
     document.addEventListener('visibilitychange', sync)
     window.addEventListener('beforeunload', protect)
@@ -183,7 +160,8 @@ function Workspace({ account, leave }: { account: Account; leave: (expired: bool
     const check = setInterval(() => { if (!document.hidden) checkSession() }, 45000)
     return () => {
       active.current = false
-      window.removeEventListener('hashchange', navigate)
+      window.removeEventListener('popstate', onLocationChange)
+      window.removeEventListener('hashchange', onLocationChange)
       window.removeEventListener('online', sync)
       document.removeEventListener('visibilitychange', sync)
       window.removeEventListener('beforeunload', protect)
@@ -192,7 +170,7 @@ function Workspace({ account, leave }: { account: Account; leave: (expired: bool
       queues.forEach(q => q.close())
       queues.clear()
     }
-  }, [api, account, leave, queues, refresh])
+  }, [api, account, leave, queues, refresh, onLocationChange])
 
   useEffect(() => {
     let ignore = false
@@ -204,18 +182,13 @@ function Workspace({ account, leave }: { account: Account; leave: (expired: bool
       if (!ignore) { setDrafts(items); setStorageError(false) }
     }).catch(() => { if (!ignore) setStorageError(true) })
     return () => { ignore = true }
-  }, [account, api, hash, reload])
+  }, [account, api, url, reload])
 
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => notify(''), 3600)
     return () => clearTimeout(timer)
   }, [toast])
-
-  useEffect(() => {
-    const name = admin ? 'Administration' : index?.lists.find(item => item.id === route.roster)?.summary.name || 'My library'
-    document.title = name + ' · ' + title
-  }, [index, route.roster, admin])
 
   async function logout() {
     if ([...queues.values()].some(q => q.get().status !== 'saved') &&
@@ -224,27 +197,22 @@ function Workspace({ account, leave }: { account: Account; leave: (expired: bool
     catch (err) { setError(errorMessage(err)) }
   }
 
-  return <WorkspaceContext.Provider value={{ account, api, queues, index, drafts, storageError, refresh, committed, notify, theme }}>
-    <header className="masthead">
-      <div className="wrap">
-        <a className="wordmark" href="#/"><img alt="" src={flag} />{title}</a>
-        <nav aria-label="Main">
-          <a href="#/" aria-current={!admin ? 'page' : undefined}><BookOpen /> My library</a>
-          {account.role === 'admin' && <a href="#/admin" aria-current={admin ? 'page' : undefined}>
-            <Settings2 /> Administration
-          </a>}
-        </nav>
-        <AccountMenu account={account} current={preference} choose={mode => {
-          setPreference(mode); pref(themeKey, mode)
-        }} logout={logout} />
-      </div>
-    </header>
+  return <WorkspaceContext.Provider value={{ account, api, queues, index, drafts, storageError, refresh, navigate, committed, notify, theme, setActiveName, listActions }}>
+    <Masthead route={route} activeName={activeName} current={preference} actionsRef={setListActions}
+      openThemes={() => setPreview(preference)} logout={logout} />
+    {preview && <ThemePicker value={preview} preview={setPreview} close={() => setPreview(undefined)}
+      apply={() => {
+        setPreference(preview)
+        pref(themeKey, preview)
+        setPreview(undefined)
+      }} />}
     <main className="wrap page">
       <Problem retry={refresh}>{error}</Problem>
       {storageError && <Problem>Local draft storage is unavailable. Keep this tab open until changes are saved.</Problem>}
-      {admin ? <Admin accounts={route.accounts} /> : !index ? !error && <Busy /> :
-        route.roster ? <EditorPage key={hash} id={route.roster} system={route.system!} draftKey={route.draft} /> :
-          <Library key={hash} system={route.system} archive={route.archive} />}
+      {admin ? <Admin accounts={route.accounts} backups={route.backups} /> : !index ? !error && <Busy /> :
+        route.versions && route.system ? <VersionHistory key={url} system={route.system} /> :
+        route.roster ? <EditorPage key={url} id={route.roster} system={route.system!} draftKey={route.draft} /> :
+          <Library key={url} system={route.system} all={route.all} />}
     </main>
     {toast && <div className="toast" role="status"><Check />{toast}</div>}
   </WorkspaceContext.Provider>

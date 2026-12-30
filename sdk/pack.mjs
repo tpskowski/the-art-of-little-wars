@@ -5,7 +5,9 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
+import { checkHistory } from './history.mjs'
 import manifestSchema from './manifest.schema.json' with { type: 'json' }
+import { subsystemChoices } from './subsystems.ts'
 import { inspect } from './inspect.ts'
 
 const validate = new Ajv({ allErrors: true }).compile(manifestSchema)
@@ -57,8 +59,14 @@ async function isolatedCheck(files, manifest) {
     const ui = await load(manifest.ui)
     for (const fn of ['create', 'inspect']) check(typeof rules[fn] === 'function', 'Missing rules export ' + fn)
     check(typeof ui.mount === 'function', 'Missing UI export mount')
-    if (manifest.capabilities?.includes('migrate')) check(typeof rules.migrate === 'function', 'Missing migrate export')
+    if (manifest.capabilities?.some(flag => flag === 'migrate' || flag === 'auto-migrate')) {
+      check(typeof rules.migrate === 'function', 'Missing migrate export')
+    }
     rules.configure?.(JSON.parse(files[manifest.catalog]))
+    for (const { id, card } of subsystemChoices(rules)) {
+      if (card) check(files[card]?.length, 'Missing subsystem card ' + card)
+      inspect(rules, rules.create({ subsystem: id }))
+    }
     for (const document of [rules.create({}), ...(manifest.examples ?? []).map(path => JSON.parse(files[path]))]) {
       inspect(rules, document)
     }
@@ -72,6 +80,7 @@ export async function packDirectory(directory) {
   check(files['manifest.json'], 'Missing manifest.json')
   const m = JSON.parse(files['manifest.json'])
   check(validate(m), 'Invalid manifest.json ' + JSON.stringify(validate.errors))
+  checkHistory(m)
   for (const value of [m.title, ...Object.values(m.labels)]) {
     check(Buffer.byteLength(value) <= 96 && !/\p{Cc}/u.test(value), 'Invalid label ' + value)
   }

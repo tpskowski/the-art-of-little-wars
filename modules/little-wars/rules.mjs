@@ -18,6 +18,37 @@ export function create(setup = {}) {
   }
 }
 
+export function migrate(from, force, previous) {
+  if (from.id !== 'little-wars' || from.documentSchema !== 1 || previous?.preset?.scale !== 2) {
+    throw new Error('Unsupported Little Wars release.')
+  }
+  checkDocument(force)
+  const changes = []
+  for (const piece of catalog.pieces) {
+    if (!force[piece.id]) continue
+    const old = previous.pieces.find(p => p.id === piece.id)
+    if (!old) throw new Error('Missing original piece profile.')
+    if (piece.price !== old.price) {
+      changes.push(piece.label + ' changed from ' + points(old.price) + ' to ' + points(piece.price) + ' pts each.')
+    }
+    if (piece.description !== old.description) changes.push(piece.label + ' profile changed.')
+  }
+  const oldTime = timeFor(force, previous.guidance)
+  const newTime = timeFor(force, catalog.guidance)
+  if (oldTime !== newTime) changes.push('Move time changed from ' + oldTime + ' to ' + newTime + '.')
+  if (force.guns) {
+    const old = previous.guidance, current = catalog.guidance
+    if (old.crew !== current.crew) {
+      changes.push('Soldiers needed per gun changed from ' + old.crew + ' to ' + current.crew + '.')
+    }
+    for (const [key, label] of [['infantryPerGun', 'infantry'], ['cavalryPerGun', 'cavalry']]) {
+      const before = old[key].join('–'), after = current[key].join('–')
+      if (before !== after) changes.push('Suggested ' + label + ' per gun changed from ' + before + ' to ' + after + '.')
+    }
+  }
+  return { document: structuredClone(force), changes }
+}
+
 export function points(units) {
   if (units % 2 === 0) return String(units / 2)
   return (Math.floor(units / 2) || '') + '½'
@@ -71,7 +102,7 @@ export function inspect(force) {
   if (guns * guidance.crew > infantry + cavalry) {
     findings.push({
       code: 'force.crew', severity: 'warning', targets: ['guns', 'infantry', 'cavalry'],
-      message: 'Allow four soldiers near each gun to move or fire it. You have enough for ' +
+      message: 'Allow ' + guidance.crew + ' soldiers near each gun to move or fire it. You have enough for ' +
         quantity(Math.floor((infantry + cavalry) / guidance.crew), 'gun') + ' at once.',
       source: 'Little Wars, chapter III · Mobility of the Various Arms',
     })
@@ -80,7 +111,8 @@ export function inspect(force) {
   if (count && (!within(infantry, guidance.infantryPerGun) || !within(cavalry, guidance.cavalryPerGun))) {
     findings.push({
       code: 'force.proportions', severity: 'info', targets: ['infantry', 'cavalry', 'guns'],
-      message: 'Wells suggests about 20–25 infantry and 12–15 cavalry per gun. Other mixes are allowed.',
+      message: 'Wells suggests about ' + guidance.infantryPerGun.join('–') + ' infantry and ' +
+        guidance.cavalryPerGun.join('–') + ' cavalry per gun. Other mixes are allowed.',
       source: 'Little Wars, chapter III · Composition of Forces',
     })
   }

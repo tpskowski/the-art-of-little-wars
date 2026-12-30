@@ -1,21 +1,26 @@
 mod accounts;
+pub mod backup;
+mod downloads;
 mod error;
 mod packages;
 mod releases;
 mod rosters;
+mod upgrades;
+pub mod worker;
 
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request, State},
     http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Redirect, Response},
     routing::{get, post, put},
 };
 use error::{Error, Result};
 use serde_json::{Value, json};
 use sqlx::{
     SqlitePool,
+    migrate::{MigrateError, Migration},
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
 };
 use std::{
@@ -37,9 +42,12 @@ pub struct Config {
 #[derive(Clone)]
 pub struct Host {
     db: SqlitePool,
+    service_lock: Arc<Mutex<Option<std::fs::File>>>,
     config: Config,
     // Serializes publication/removal on disk with registry transitions.
     install_lock: Arc<Mutex<()>>,
+    progress: Arc<Mutex<upgrades::Progress>>,
+    reviewed: Arc<Mutex<Option<releases::Reviewed>>>,
     password_slots: Arc<Semaphore>,
     login_limiter: accounts::LoginLimiter,
 }
@@ -51,9 +59,46 @@ fn millis() -> i64 {
         .as_millis() as i64
 }
 
+async fn migrate(db: &SqlitePool) -> std::result::Result<(), MigrateError> {
+    let mut migrator = sqlx::migrate!();
+    let mut result = migrator.run(db).await;
+    // Local Windows builds of 0005 and 0006 had CRLF on the last line only.
+    // Retry SQLx validation with that one line ending toggled. Never change
+    // an applied checksum or accept any difference in the SQL itself.
+    for version in [5, 6] {
+        if !matches!(result, Err(MigrateError::VersionMismatch(v)) if v == version) {
+            continue;
+        }
+        let Some(m) = migrator
+            .migrations
+            .to_mut()
+            .iter_mut()
+            .find(|m| m.version == version)
+        else {
+            return result;
+        };
+        let sql = if let Some(body) = m.sql.strip_suffix("\r\n") {
+            format!("{body}\n")
+        } else if let Some(body) = m.sql.strip_suffix('\n') {
+            format!("{body}\r\n")
+        } else {
+            return result;
+        };
+        *m = Migration::new(
+            version,
+            m.description.clone(),
+            m.migration_type,
+            sql.into(),
+            m.no_tx,
+        );
+        result = migrator.run(db).await;
+    }
+    result
+}
+
 impl Host {
     pub async fn open(config: Config) -> std::result::Result<Self, Box<dyn std::error::Error>> {
-        tokio::fs::create_dir_all(config.data_dir.join("modules")).await?;
+        tokio::fs::create_dir_all(&config.data_dir).await?;
         if tokio::fs::try_exists(&config.client_dir).await? {
             let data = tokio::fs::canonicalize(&config.data_dir).await?;
             let public = tokio::fs::canonicalize(&config.client_dir).await?;
@@ -64,6 +109,8 @@ impl Host {
                 );
             }
         }
+        let (service, _operation) = backup::startup(&config.data_dir)?;
+        tokio::fs::create_dir_all(config.data_dir.join("modules")).await?;
         let opts = SqliteConnectOptions::new()
             .filename(config.data_dir.join("library.sqlite"))
             .create_if_missing(true)
@@ -74,22 +121,31 @@ impl Host {
             .max_connections(6)
             .connect_with(opts)
             .await?;
-        sqlx::migrate!().run(&db).await?;
+        migrate(&db).await?;
         Ok(Self {
             db,
+            service_lock: Arc::new(Mutex::new(Some(service))),
             config,
             install_lock: Default::default(),
+            progress: Default::default(),
+            reviewed: Default::default(),
             password_slots: Arc::new(Semaphore::new(3)),
             login_limiter: Default::default(),
         })
     }
 
     pub async fn close(&self) {
-        self.db.close().await
+        // An accepted install can outlive its HTTP connection. Keep SQLite
+        // open until publication and any migration workers have finished.
+        let _lock = self.install_lock.lock().await;
+        self.db.close().await;
+        self.service_lock.lock().await.take();
     }
 
     pub fn router(&self) -> Router {
         let admin = Router::new()
+            .route("/backups", get(backup::dashboard).post(backup::action))
+            .route("/releases/{digest}/progress", get(upgrades::progress))
             .route("/accounts", get(accounts::list).post(accounts::create))
             .route(
                 "/releases",
@@ -98,12 +154,17 @@ impl Host {
                     .layer(DefaultBodyLimit::max(packages::ARCHIVE_LIMIT)),
             )
             .route(
+                "/releases/check",
+                post(releases::check).layer(DefaultBodyLimit::max(packages::ARCHIVE_LIMIT)),
+            )
+            .route(
                 "/releases/{digest}",
                 put(releases::change).delete(releases::remove),
             )
             .route_layer(middleware::from_fn(accounts::admin_only));
         let protected = Router::new()
             .nest("/admin", admin)
+            .route("/systems/{id}/history", get(upgrades::history))
             .route("/systems", get(releases::systems))
             .route("/assets/{digest}/{*path}", get(releases::asset))
             .route("/rosters", get(rosters::list).post(rosters::create))
@@ -111,9 +172,14 @@ impl Host {
                 "/rosters/{id}",
                 get(rosters::open)
                     .put(rosters::save)
-                    .patch(rosters::archive),
+                    .delete(rosters::delete),
             )
             .route("/rosters/{id}/history", get(rosters::history))
+            .route("/rosters/{id}/migrate", post(rosters::migrate))
+            .route(
+                "/rosters/{id}/updates",
+                get(rosters::notices).post(rosters::seen),
+            )
             .route("/rosters/{id}/restore", post(rosters::restore))
             .route("/rosters/{id}/backup", get(rosters::backup))
             .route_layer(middleware::from_fn_with_state(
@@ -133,14 +199,40 @@ impl Host {
         Router::new()
             .nest("/api/v1", api)
             .fallback_service(ServeDir::new(&self.config.client_dir))
+            .layer(middleware::from_fn(system_page))
             .layer(middleware::from_fn(headers))
             .with_state(self.clone())
     }
 }
 
+// Only a single manifest ID is an app route. Missing assets and API URLs
+// must keep their own responses. The signed-in client resolves the system.
+async fn system_page(mut request: Request, next: Next) -> Response {
+    if matches!(*request.method(), Method::GET | Method::HEAD) {
+        let path = request.uri().path().strip_prefix('/').unwrap_or_default();
+        let id = path.strip_suffix('/').unwrap_or(path);
+        if packages::valid_system_id(id) {
+            if path.ends_with('/') {
+                // Keep relative assets beside the ID, even behind a prefix-stripping proxy.
+                let mut target = format!("../{id}");
+                if let Some(query) = request.uri().query() {
+                    target.push('?');
+                    target.push_str(query);
+                }
+                return Redirect::permanent(&target).into_response();
+            }
+            *request.uri_mut() = axum::http::Uri::from_static("/index.html");
+        }
+    }
+    next.run(request).await
+}
+
 async fn health(State(host): State<Host>) -> Result<Json<Value>> {
     sqlx::query("SELECT 1").execute(&host.db).await?;
-    Ok(Json(json!({ "status": "ok", "hostApi": 1 })))
+    Ok(Json(
+        json!({ "status": "ok", "hostApi": 1, "version": env!("CARGO_PKG_VERSION"),
+        "build": env!("ALW_BUILD_REVISION"), "arch": std::env::consts::ARCH }),
+    ))
 }
 
 // Mutations require a same-origin script. No CORS permissions are granted.

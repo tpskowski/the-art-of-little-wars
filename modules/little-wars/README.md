@@ -4,7 +4,7 @@ The only playable game bundled with The Art of Little Wars. This module implemen
 
 ## Playing with the editor
 
-Choose **New force** and start from scratch or use one of the five examples. Edit the name in place. Select the flag to switch between red and blue. Change a quantity with the buttons, a whole number, or the up and down keys. The **Ledger** shows price and subtotal by arm. **Parade ground** draws ranks of ten and can edit the same selections. **View muster sheet** previews the printable force. The host’s **Print** button uses that layout from any view.
+Choose **New force** to open a blank force directly. Edit the name in place. Select the flag to switch between red and blue. Change a quantity with the buttons, a whole number, or the up and down keys. The **Ledger** shows price and subtotal by arm. **Parade ground** draws ranks of ten and can edit the same selections. **View muster sheet** previews the printable force. The host’s **Print** button uses that layout from any view.
 
 A blank force is incomplete. Exactly 150 points is valid. A higher total is invalid for this preset. All three states can be saved. The editor rejects fractional and negative figure counts, and limits each count to 9,999. The parade draws at most 150 figures of each troop type and 15 guns, and states when it shows only part of a larger draft. All totals always use the full counts.
 
@@ -21,6 +21,8 @@ Composition and crew guidance are advisory. The time estimate uses two seconds p
 - [Manifest](manifest.json) and [catalog](catalog.json) declare the pinned release and costs.
 - [Rules](rules.mjs) check structure and return a report using integer arithmetic.
 - [Editor](ui/index.mjs), [templates](ui/templates.mjs) and [styles](ui/theme.css) own the complete game interface and print layout.
-- [Examples](examples/) contain native selections. [Artwork credits](../../docs/artwork.md) describe the original assets.
+- [Test fixtures](../../tests/fixtures/little-wars/) stay outside the installed package. [Artwork credits](../../docs/artwork.md) describe the original assets.
+- The module includes the [finished library card](assets/library/card.jpg) from version 1.0.1. The [editable sample](../../docs/library-card/index.html), [logo](../../docs/library-card/logo.svg) and [photograph](../../docs/library-card/img-052b.jpg) remain outside the package.
+- Version 1.0.5 includes version history and requires ALW 0.1.4 or later. It preserves schema 1 forces and compares selected profiles, costs and move time. Forces with guns also report changes to crew requirements and suggested ratios, even when the same warning applies. Earlier forces with unchanged rules update silently.
 
 From the repository root, run `npm run test:demo` to test the formulas, markup, interactions, package installation and restart. Use `npm run pack:demo` to write `dist/little-wars.lwmod`. Increment the manifest version before distributing changed files. Use a fresh disposable data directory for repeated unreleased builds.

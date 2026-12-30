@@ -1,6 +1,6 @@
 {
   "name": "the-art-of-little-wars",
-  "version": "0.1.0",
+  "version": "0.1.22",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -8,6 +8,10 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "module:create": "node sdk/tools/create-module.mjs",
+    "module:check": "node sdk/tools/check-module.mjs",
+    "test:modules": "node --test tests/module-kit.test.mjs",
+    "test:docker": "node --test tests/docker.integration.mjs",
     "dev": "node tools/cargo.mjs build && node tools/dev.mjs",
     "dev:client": "vite --config client/vite.config.ts",
     "dev:server": "node tools/cargo.mjs run",
@@ -20,11 +24,14 @@
     "test:host": "node tools/cargo.mjs build && node --experimental-strip-types --test tests/*.test.mjs",
     "test:demo": "node tools/cargo.mjs build && node --experimental-strip-types --test modules/little-wars/*.test.mjs tests/demo.integration.mjs",
     "test": "npm run test:host && npm run test:server",
-    "check": "npm run build && npm test && npm run test:demo && npm run pack:demo",
+    "check": "node tools/worker-sdk.mjs --check && npm run build && npm test && npm run test:demo && npm run pack:demo",
     "dist:host": "npm run build:client && node tools/cargo.mjs build --release --locked && node tools/distribute.mjs",
+    "dist:windows": "npm run build:client && node tools/windows.mjs",
+    "test:windows": "node tools/windows.mjs --test",
     "dist": "npm run dist:host && npm run pack:demo && node tools/distribute.mjs --demo && node --test tests/distribution.integration.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/eb-garamond": "^6.0.1",
     "@fontsource-variable/source-sans-3": "^5.2.0",
     "@fontsource-variable/source-serif-4": "^5.2.0",
     "fflate": "^0.8.2",

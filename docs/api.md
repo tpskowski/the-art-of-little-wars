@@ -6,7 +6,9 @@ All paths below are relative to `api/v1/`. Responses are JSON unless noted. Use 
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| GET | `health` | Check SQLite connectivity and return `status` and `hostApi` |
+| GET | `health` | Check SQLite and return `status`, `hostApi`, `version`, `build` (source commit or `unknown`) and `arch` (Rust target architecture) |
+| GET | `admin/backups` | Administrator-only recovery point summaries and health |
+| POST | `admin/backups` | Administrator-only [backup operations](backups.md#administration) on catalog IDs |
 | GET | `session` | Return `account` or null, plus `needsSetup` |
 | POST | `setup` | Create the first administrator once, sign in and return the account |
 | POST | `login` | Start a new session and return the account |
@@ -20,33 +22,59 @@ Credentials contain only `username` and `password`. Usernames are case-insensiti
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| GET | `systems` | List enabled releases, including non-default versions for pinned lists |
+| GET | `systems` | List enabled releases, including older versions for pinned lists |
+| GET | `systems/{id}/history` | Return version and plain-text notes, newest first, including retired versions |
+| GET | `admin/releases/{digest}/progress` | Return aggregate progress for this installation or null |
 | GET | `assets/{digest}/{path}` | Read an inventoried public asset of an enabled release after checking its hash |
-| GET | `admin/releases` | Include disabled releases |
-| POST | `admin/releases` | Upload the raw bytes of one `.lwmod`. New releases start disabled. Re-upload identical bytes to repair files. |
-| PUT | `admin/releases/{digest}` | Supply `{"action":"default"}`, `enable`, `retire` or `disable` |
+| GET | `admin/releases` | Include disabled releases and saved package sources |
+| POST | `admin/releases/check` | Validate a package without publishing. Return `manifest`, `digest`, `installedVersion` (highest installed or null), `installed` (exact archive), `enabled` (state after installation), `newer`, `automatic`, `listCount` and `archivedCount`. |
+| POST | `admin/releases` | Install and enable a new release. Reinstalling identical bytes repairs files and preserves the enabled state. |
+| PUT | `admin/releases/{digest}` | Supply `{"action":"enable"}` or `{"action":"disable"}` |
 | DELETE | `admin/releases/{digest}` | Remove a disabled, unreferenced release, returning 204 |
 
-Release records contain `manifest`, `digest`, `assetBase`, `enabled`, `isDefault`, `available` and `installedAt` in Unix seconds. Resolve `assetBase` against the API root and append a manifest path. The inventory and manifest cannot be requested as assets. Check the [SDK guide](../sdk/README.md) for package limits and trust assumptions.
+Release records contain `manifest`, `digest`, `assetBase`, `enabled`, `available` and `installedAt` in Unix seconds. Since 0.1.2 both registries also return booleans `hasCard` and `hasBanner` for inventory entries `assets/library/card.jpg` and `assets/library/banner.jpg`. Resolve these like any release asset. Older hosts may omit both flags. ALW 0.1.14 reports `hasListLogo` and `hasDarkListLogo` for the optional finished artwork in `assets/library/list-logo.png` and `assets/library/list-logo-dark.png`. The optional `badges` array lists SVG paths relative to `assetBase` for army list rows. Administrator responses can also include `sourceUrl` or `sourceFile` (basename only). Both registries group by system ID and sort each game by descending manifest `epoch` (default 0), then descending semantic version, using installation order to break ties. Resolve `assetBase` against the API root and append a manifest path. The inventory and manifest cannot be requested as assets. Check the [SDK guide](../sdk/README.md) for package limits and trust assumptions.
+
+Both package POSTs take raw `.lwmod` bytes with optional `?file=game.lwmod`, or JSON such as `{"url":"https://example.org/game.lwmod"}`. The server downloads up to 24 MiB within 30 seconds, following up to five redirects. Each destination must use public HTTPS without credentials unless explicitly configured as the [local package origin](../README.md#configuration). Installation saves the original URL. To check again, send that URL to the check endpoint.
+
+The host retains the most recent validated preview for up to five minutes. When confirming with `expected`, it rechecks the staged files and current registry. For URL installs it can reuse the preview without transferring the archive again when the original URL and final destination match and the server confirms the same strong ETag. Otherwise it checks the downloaded bytes. A local file is still uploaded on confirmation.
+
+Pass `?update=<installed digest>` to both requests to require the same system ID. Check reports whether the candidate outranks the highest installed version, including disabled versions. Install rejects equal or older versions in update mode. Build metadata does not affect precedence. Include `expected=<preview digest>` on confirmation to reject any change between check and install. A missing update target, mismatched ID, conflicting archive or stale confirmation returns 409.
 
 ## Private rosters
 
-Every lookup filters on the signed-in owner, including administrator requests. Foreign and unknown IDs return 404. JSON requests are limited to 2 MiB. Each document must be an object up to 1 MiB when encoded compactly. Summaries use a nonblank name up to 512 bytes, a description up to 2,048 bytes and optional count, status and cost fields. See the [client types](../client/src/api.ts).
+Every lookup filters on the signed-in owner, including administrator requests. Foreign and unknown IDs return 404. JSON requests are limited to 2 MiB. Each document must be an object up to 1 MiB when encoded compactly. Summaries use a nonblank name up to 512 bytes, a description up to 2,048 bytes and optional count, status, cost, `accent` and `subsystem` fields. ALW 0.1.9 accepts an accent in `#RRGGBB` format. ALW 0.1.19 accepts a nonblank subsystem title up to 96 UTF-8 bytes without control characters and lists available PNG paths in the release's `subsystemLogos` field. Omit unsupported fields when writing to earlier servers. See the [client types](../client/src/api.ts).
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| GET | `rosters` | List active and archived summaries with their exact release references |
+| GET | `rosters` | List saved summaries with their exact release references |
 | POST | `rosters` | Create a list and return 201 with a fresh host ID and revision 1 |
-| GET | `rosters/{id}` | Read the current document, summary, release, revision, archive state and update time |
+| GET | `rosters/{id}` | Read the current document, summary, release, revision and update time |
 | PUT | `rosters/{id}` | Replace `document` and `summary` on the stored release |
-| PATCH | `rosters/{id}` | Set `{"archived":true}` or `false`, keeping the current document |
+| DELETE | `rosters/{id}` | Permanently remove the owned list, revisions and update notices using `If-Match`. Returns 204. |
+| POST | `rosters/{id}/migrate` | Move an active list forward in place and append one update report |
+| GET | `rosters/{id}/updates` | List unread reports as `{revision, report: {from, to, changes}}` entries, oldest first |
+| POST | `rosters/{id}/updates` | Acknowledge one displayed report with `{"revision":2}`. Returns 204 even if already seen. |
 | GET | `rosters/{id}/history` | List the current and up to ten prior revision summaries, newest first |
-| POST | `rosters/{id}/restore` | Supply a retained revision, for example `{"revision":3}`, to append it as a new head |
+| POST | `rosters/{id}/restore` | Supply a retained revision, for example `{"revision":3}`, to append it as a new head. Restoring across a system update returns 409. |
 | GET | `rosters/{id}/backup` | Download the [portable JSON](../sdk/backup.schema.json) even if the release is disabled |
 
-Creation requires `releaseDigest`, `document` and `summary`. The optional `source` defaults to `new` and requires the current default release. A `copy` or `backup` can target any enabled, available release. These labels describe the workflow. They are client supplied. No game code runs on the server.
+Creation requires `releaseDigest`, `document` and `summary`. The optional `source` defaults to `new` and requires the newest enabled, available version. A `copy` or `backup` can target any enabled, available release. These labels describe the workflow. They are client supplied. The host isolates game code in a worker when upgrading lists.
 
-A successful write returns `id`, `revision` and `updatedAt` in Unix milliseconds. The item read and successful writes also return a quoted revision ETag. Existing list changes require the exact `If-Match` value, including quotes. Saving, archiving and restoring use one transaction to compare, append, advance the head and prune history.
+Starting in 0.1.15 the host returns all previously archived lists to the library. The archive PATCH operation is retired. Legacy archive flags and counts remain false or zero for compatibility. Deletion requires the current revision even when the game release is unavailable. It returns 404 for missing or unowned lists, 428 for a missing precondition and 412 for a stale revision. Existing external copies are unaffected.
+
+A successful list revision returns `id`, `revision` and `updatedAt` in Unix milliseconds. The item read and successful revision writes also return a quoted revision ETag. Existing list changes require the exact `If-Match` value, including quotes. Saving and restoring use one transaction to compare, append, advance the head and prune history.
+
+### Automatic list updates
+
+Installation runs migrations when the highest installed version is enabled and supports `auto-migrate`, including on a repair. A disabled target stays disabled during repair and returns `automatic: false` and zero lists in the preview. Enable it and reinstall to retry. The optional `migration` response field and the administrator progress endpoint report `digest`, `total`, `archived`, `completed`, `failed` and `done`. Completed includes failures. An accepted update continues if its HTTP connection closes. Reinstall the current release after an interruption to resume remaining lists.
+
+An update keeps earlier releases available for browser draft recovery. Only an administrator can remove a disabled release with no saved list references. Local drafts are invisible to the server.
+
+The host processes lists in groups by source release. Up to four worker processes share the work, limited by CPU availability, list count and a 64 MiB budget for copies of scripts and catalogs, with at least one worker per nonempty group. Each process caches verified script sources on import and receives both catalogs once. Each rules invocation uses a fresh JavaScript runtime. Completion order can vary. Host logs include download, validation and migration times in milliseconds, peak worker count and process starts.
+
+Each successful migration checks the source digest and revision, updates the document, summary, schema and release in one transaction and preserves `createdVersion`. Older history remains view-only. History includes `migration: {from, to, changes}`. The older owner-only `rosters/{id}/migrate` route remains available for API compatibility. The current browser only reads the saved list on open.
+
+The same transaction stores nonempty reports as unread until acknowledged, independently of history pruning. After the active editor displays the dialog, acknowledge each displayed revision separately. Acknowledgement requires no `If-Match` and leaves the list revision and history unchanged. An interrupted session can retrieve outstanding reports on the next open.
 
 ## Error handling
 
@@ -61,3 +89,4 @@ Handler errors include a short `error` message. Request extraction and size erro
 | 413, 415 or 422 | Correct payload size, type or format |
 | 428 | Supply the current quoted revision |
 | 429 | Pause login attempts and retry later |
+| 502 | Check the download link or upload the local package |

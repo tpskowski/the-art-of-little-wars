@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | 1. Start an empty host | Rust workspace with Axum and SQLite migrations, React and TypeScript shell, development startup, production asset serving and a health check. | A clean data directory boots to a useful “No game systems installed” screen. Restarting preserves the database. Neither build depends on a game directory. |
 | 2. Add accounts | First administrator setup, player account creation, sign-in, sign-out, session expiry and role checks. Add a private library and an administration page. | An administrator can create a player. A player can sign in and see their library. A direct request to an administrator endpoint from a player account is denied. |
-| 3. Install and load a package | Define the minimal [module interface](#what-a-module-implements), package checker and test packer. Add administrator upload, enable, disable and default version controls. Serve the registry and release assets. Load the selected editor in the browser. | Without rebuilding, install a test archive, open it, change its styling and switch back to the library. Player uploads are denied. A malformed archive leaves the previous release intact. |
+| 3. Install and load a package | Define the minimal [module interface](#what-a-module-implements), package checker and test packer. Add administrator file and URL installs, updates, enable and disable controls. Serve the registry and release assets. Load the selected editor in the browser. | Without rebuilding, install a test archive, open it, change its styling and switch back to the library. Player uploads are denied. A malformed archive leaves the previous release intact. |
 | 4. Save one document end to end | Create, list, open and update private documents. Pin each to a release. Add a browser save queue, revision checks and visible save status. | Edit a test document, restart the server and reopen it from another session. A second account cannot read, modify or export it. Two tabs cannot silently overwrite one another. |
-| 5. Handle failures and everyday use | Add undo/redo, duplicate, archive/restore, revision recovery, JSON backup and restore, local draft recovery and retry. Exercise module upgrades and missing releases. | Recover a disconnected edit, restore a backup as a copy and download a list whose module is disabled. Changing the default release leaves existing documents pinned. |
+| 5. Handle failures and everyday use | Add undo/redo, duplicate, archive/restore, revision recovery, JSON backup and restore, local draft recovery and retry. Exercise module upgrades and missing releases. | Recover a disconnected edit, restore a backup as a copy and download a list whose module is disabled. Installing a newer release leaves existing documents pinned. |
 | 6. Integrate Little Wars | Use the [sample handoff](docs/little-wars-handoff.md) to package the rules, catalog, editor and examples. Install via the same administrator workflow, then include that package in the demo distribution. | Open the sample, check the reference totals, save an over-budget force, reopen, correct, print and export it. No host source changes are needed to install the package. |
 
 **First working version.** On a fresh installation, set up an administrator, create a player and sign in to an empty library. The account and session tests run on a temporary database.
@@ -35,7 +35,7 @@ Ship H. G. Wells's *Little Wars* through the same installation path. Reserve `mo
 | React + TypeScript client | System picker, routes, library, theme, module loading, rules feedback, draft recovery, undo/redo, save queue, conflicts, imports and downloads. Keep Vite for building the shell. |
 | Game module | Roster structure, catalog, costs, legality, available choices, editing interactions, terminology, artwork, settings, print layout, examples, migrations and legacy file formats. |
 
-The shared unit is **a versioned document with a library summary**. A game can represent a force as three counts, a hierarchy of slots, or a graph of ships and squadrons. Only the browser interprets those relationships.
+The shared unit is **a versioned document with a library summary**. A game can represent a force as three counts, a hierarchy of slots, or a graph of ships and squadrons. The module interprets those relationships in the editor and the isolated update worker.
 
 ### Client and server
 
@@ -47,7 +47,7 @@ Install the module once on the server. The browser loads the editor and rules fo
 
 ![The Rust API routes requests to account, roster and game handlers with SQLite and on-disk module storage.](docs/diagrams/server-architecture.svg)
 
-The shared deployment uses player and administrator roles. Every signed-in player can select an enabled game and maintain a private library. Administrator accounts can also install trusted packages, set default releases and disable games for the server. Installing a system does not grant access to another player's lists. The [README](README.md#inside-the-rust-server) covers the main flows.
+The shared deployment uses player and administrator roles. Every signed-in player can select an enabled game and maintain a private library. Administrator accounts can also install trusted packages, check for updates and disable releases for the server. Installing a system does not grant access to another player's lists. The [README](README.md#inside-the-rust-server) covers the main flows.
 
 ## Repository and installation
 
@@ -90,10 +90,10 @@ For the first implementation, use a ZIP archive with the `.lwmod` extension. Put
 
 Keep the host API version, package version and document schema distinct. Use relative asset URLs so a deployment under a subdirectory works.
 
-1. **Install.** An administrator uploads a trusted `.lwmod` archive. Check the administrator role before staging files. Bound archive and extracted sizes, reject escaping paths, links and duplicate entries, verify the inventory against the package and check API compatibility. Run example assertions in the module's own build pipeline. The server never executes an install script or game bundle. A checksum alone does not establish who authored a package.
+1. **Install.** An administrator uploads a trusted `.lwmod` archive or supplies its direct HTTPS URL. Check the administrator role before staging files. Bound archive and extracted sizes, reject escaping paths, links and duplicate entries, verify the inventory against the package and check API compatibility. Run example assertions in the module's own build pipeline. Only the isolated conversion worker executes game rules during installation. A checksum alone does not establish who authored a package.
 2. **Activate.** Publish the validated directory and register its files in SQLite. Expose the release only when the files and registry record are ready. Once the administrator enables a release for new lists, `GET /api/v1/systems` returns its labels, capabilities and asset URLs. The browser dynamically imports the selected editor. Serve only declared public files.
-3. **Update or roll back.** Install versions side by side. Reject different bytes under an existing ID and version. Changing the default affects future lists. Existing lists resolve their exact release. A migration previews changes and creates a new copy after confirmation.
-4. **Disable or remove.** Stop new creation separately from disabling execution. Block routine removal of referenced releases. If code is missing or disabled, keep the last saved summary, raw document and backup download available. Label cached results as historical. Never silently recalculate against the newest version.
+3. **Update.** Install versions side by side. Reject different bytes under an existing ID and version. New lists use the newest enabled, available version. The host [updates saved lists](#automatic-list-updates) for compatible releases.
+4. **Disable or remove.** Disable a release to block creation and editor access for that version. Block routine removal of referenced releases. If code is missing or disabled, keep the last saved summary, raw document and backup download available. Label cached results as historical. Never silently recalculate against the newest version.
 
 **Trust model for v1.** Installation is a server administration action. Roster uploads are data only and can never install code. The browser editor runs with the application's privileges, so only trusted authors can supply UI code. Scoped styling prevents accidental visual conflicts but provides no security isolation. If ordinary users need to install arbitrary packages, design an isolated editor with a restricted message API before enabling that workflow.
 
@@ -109,7 +109,7 @@ For the first sample, support `create`, `inspect` and the editor lifecycle below
 | `inspect(document)` | Check structure and identities, calculate costs, evaluate the full roster and return a summary and findings. A structural failure is distinct from a playable-list violation. |
 | `choices(document, context)` | Optional. Return available, conditional and blocked options with explanations for pickers. The browser checks the whole roster after each edit. |
 | `importLegacy(format, data)` and `exportLegacy(format, document)` | Optional. Convert native files and report information that would be lost. The browser handles preview and download. |
-| `migrate(fromRelease, document)` | Optional. Produce a candidate copy plus a change report. The destination release inspects the result. |
+| `migrate(fromRelease, document, previousCatalog)` | Required for new modules. Preserve all selections and explain effects specific to this list, including changed profiles. The destination release inspects the result. |
 
 Example report for one extra cavalry figure in the demo
 
@@ -151,13 +151,22 @@ Use five main tables. Store the native document once per revision and keep catal
 
 - `accounts` records the player identity and role.
 - `sessions` associates a sign-in with an account and its expiry.
-- `releases` records system ID, version, digest, manifest, path, enabled state and default selection.
+- `releases` records system ID, version, digest, manifest, path, enabled state and install source.
 - `rosters` records host ID, owner, release reference, current revision, archive state, timestamp and indexed summary for the library.
-- `revisions` records roster ID, revision number, document schema, native JSON and client-provided summary. Preserve at least the last ten prior revisions. Restore as a new revision. The host ID is independent of any IDs embedded in imported files.
+- `revisions` records roster ID, revision number, document schema, native JSON, client-provided summary and optional system update report. Preserve the last ten prior revisions. Restore edits under the current rules as a new revision. The host ID is independent of any IDs embedded in imported files.
+
+### Automatic list updates
+
+Treat each edition as a separate game system with its own ID. Adding an edition is manual. Cross-edition conversion is out of scope.
+
+1. Preview the package and count every eligible list, including archived lists, across accounts. Report aggregate progress to the administrator. Never send private list contents to another account.
+2. When installing a newer enabled release with `auto-migrate`, run the verified rules for each list in an isolated process. Convert straight from its stored release. Preserve all selections and mark illegal lists invalid. Use optimistic revision checks. A failed list stays on its source release.
+3. Record the original version permanently, advance one revision and keep the archive state. Keep nonempty reports unread until displayed. On the next active open, show all outstanding reports in one dialog with a link to the system version history. Unaffected lists open quietly.
+4. Remove superseded releases without remaining references. Keep version identities and published release notes independently of installed files. Reinstalling the current enabled package retries outstanding work. Never downgrade or cross edition boundaries.
 
 ### One edit from click to commit
 
-1. Open `#/systems/{systemId}/lists/{id}`. `GET /api/v1/rosters/{id}` returns the document, exact release, summary and revision ETag. Load that release's editor and assets on demand. Use the system's default only when creating a list.
+1. Open `/{systemId}?list={id}`. `GET /api/v1/rosters/{id}` returns the document, exact release, summary and revision ETag. Check for an automatic list update before starting the editor and save queue. Choose the newest enabled, available version when creating a list.
 2. The editor emits a new snapshot. Update the UI and run the local calculation immediately. Store an unsynced draft with its base revision in IndexedDB. Coalesce typing and serialize saves per roster. A newer draft must survive an older response.
 3. Send the complete selection document and library summary via `PUT /api/v1/rosters/{id}` with `If-Match: "7"`. The server checks the account, roster ownership, release availability, payload size and shared JSON fields. The stored record determines the release. A normal edit cannot change it.
 4. Reject an invalid request envelope with `422`. The module handles game-specific structure and legality in the browser. In one transaction compare the expected revision, append history and update the library summary. Return the new revision and ETag. Only mark the matching draft saved.
@@ -188,7 +197,7 @@ I inspected the sibling checkout `../muster-imperialis` at `8cdfd8d` on `codex/t
 
 ### Browser rules and regression tests
 
-Build each release's rules as a self-contained JavaScript bundle. The browser calls it for immediate feedback. The Rust application serves these files as static assets and never executes game code. This removes the need to maintain an embedded JavaScript runtime or reproduce browser APIs on the server.
+Build each release's rules as a self-contained JavaScript bundle. The browser calls it for immediate feedback. The host also runs the rules in a separate QuickJS process during system upgrades. The editor and browser APIs stay out of the worker.
 
 Use these results from the original calculators as regression targets in the separate module repositories.
 
@@ -198,7 +207,7 @@ Use these results from the original calculators as regression targets in the sep
 | Phalanx Muster | Legal at 3,000 with subtotals 1,250 / 1,150 / 600. Invalid at 2,999. Substituting an unknown first unit produced review status, a null total and a known subtotal of 2,750. |
 | Battlefleet Orpheus | Six ships, 785 points and no issues. Setting the limit to 784 produced a one-point overage. |
 
-The initial feasibility check used Node and QuickJS-NG compiled to WebAssembly. With the Legions catalog preloaded, both reproduced all six example totals. Repeated cold parsing triggered a QuickJS shutdown assertion in one experiment. The current design needs only the browser implementation. Keep the release-specific catalog caching in the Legions module.
+The initial feasibility check used Node and QuickJS-NG compiled to WebAssembly. With the Legions catalog preloaded, both reproduced all six example totals. Repeated cold parsing triggered a QuickJS shutdown assertion in one experiment. Install-time migrations use a separate native QuickJS worker. The editor runs in the browser. Keep the release-specific catalog caching in the Legions module.
 
 ### Future migration considerations
 

@@ -1,0 +1,16 @@
+{
+  "name": "alw-{{id}}",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "typecheck": "node tools/module.mjs typecheck",
+    "test": "node --test tests/rules.test.mjs",
+    "build": "node tools/module.mjs build",
+    "test:package": "node tools/module.mjs package",
+    "test:host": "node tools/module.mjs host",
+    "check": "npm run typecheck && npm test && npm run build && npm run test:package",
+    "release": "npm run check && node tools/module.mjs release"
+  }
+}

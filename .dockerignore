@@ -1,0 +1,27 @@
+# Send only host build inputs. In particular, exclude local libraries, .work,
+# module sources and archives, credentials, and native build output.
+**
+!LICENSE
+!package.json
+!package-lock.json
+!client/index.html
+!client/tsconfig.json
+!client/vite.config.ts
+!client/public/**
+!client/src/**
+!sdk/*.ts
+!tools/worker-sdk.mjs
+!tools/release.mjs
+!Cargo.toml
+!Cargo.lock
+!server/Cargo.toml
+!server/build.rs
+!server/QuickJS-LICENSE.txt
+!server/migrations/*.sql
+!server/src/*.rs
+!server/src/backup/*.rs
+!server/src/*.js
+**/.env*
+**/*.sqlite*
+**/*.lwmod
+**/node_modules
