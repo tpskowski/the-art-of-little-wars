@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { repository, sha256 } from './container-release.mjs'
 
 const output = 'release-files'
@@ -37,7 +38,9 @@ export function prepare(version, demo, input, dest, extract = zip =>
 }
 
 export function missingAssets(draft, { version, commit }, files) {
-  assert.ok(draft.draft && !draft.prerelease && draft.author.login === 'github-actions[bot]' &&
+  assert.ok(Number.isSafeInteger(draft?.id) && draft.id > 0 && Array.isArray(draft.assets),
+    'Expected a GitHub release ID and asset inventory')
+  assert.ok(draft.draft === true && draft.prerelease === false && draft.author?.login === 'github-actions[bot]' &&
     draft.target_commitish === commit && draft.tag_name === 'v' + version &&
     draft.name === 'The Art of Little Wars ' + version, 'Unrelated or published release. Refusing to modify it.')
   const missing = new Map(files)
@@ -50,7 +53,7 @@ export function missingAssets(draft, { version, commit }, files) {
 }
 
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 32 << 20 })
-export function publish(release, files, verify, cli = gh) {
+export async function publish(release, files, verify, cli = gh, wait = delay) {
   const tag = 'v' + release.version
   const api = 'repos/' + repository + '/releases'
   function find() {
@@ -59,18 +62,30 @@ export function publish(release, files, verify, cli = gh) {
     assert.ok(matches.length <= 1, 'Ambiguous release tag')
     return matches[0]
   }
-  let draft = find()
-  if (!draft) {
-    cli('release', 'create', tag, '--repo', repository, '--draft', '--target', release.commit,
-      '--title', 'The Art of Little Wars ' + release.version, '--generate-notes')
-    draft = find()
-  }
+  // The release list can lag creation. Use the POST response directly and
+  // keep every upload and subsequent read bound to that release ID.
+  const draft = find() ?? JSON.parse(cli('api', '--method', 'POST', api,
+    '-f', 'tag_name=' + tag, '-f', 'target_commitish=' + release.commit,
+    '-f', 'name=The Art of Little Wars ' + release.version,
+    '-F', 'draft=true', '-F', 'generate_release_notes=true'))
   const missing = missingAssets(draft, release, files)
-  if (missing.length) cli('release', 'upload', tag, '--repo', repository, ...missing.map(name => join(output, name)))
   const path = api + '/' + draft.id
-  const uploaded = JSON.parse(cli('api', path))
-  assert.deepEqual(missingAssets(uploaded, release, files), [], 'Incomplete release draft')
-  verify()
+  for (const name of missing) {
+    cli('api', '--method', 'POST', 'https://uploads.github.com/' + path + '/assets?name=' + encodeURIComponent(name),
+      '-H', 'Content-Type: application/octet-stream', '--input', join(output, name))
+  }
+  // A completed upload may take time to appear. Retry reads only, never
+  // replay writes or relax checks on assets already visible in the draft.
+  let pending
+  for (const ms of [0, 1000, 2000, 4000, 8000]) {
+    if (ms) await wait(ms)
+    const uploaded = JSON.parse(cli('api', path))
+    assert.equal(uploaded?.id, draft.id, 'Release ID changed')
+    pending = missingAssets(uploaded, release, files)
+    if (!pending.length) break
+  }
+  assert.deepEqual(pending, [], 'Incomplete release draft')
+  await verify()
   cli('api', '--method', 'PATCH', path, '-F', 'draft=false', '-f', 'make_latest=true')
 }
 
@@ -87,7 +102,7 @@ if (import.meta.main) {
     const files = new Map(names.map(name => [name, sha256(readFileSync(join(output, name)))]))
     assert.equal(files.get('container.json'), sha256(readFileSync('dist/container.json')))
     execFileSync('sha256sum', ['--check', checksumName(version)], { cwd: output, stdio: 'inherit' })
-    publish({ version, commit }, files, () => {
+    await publish({ version, commit }, files, () => {
       execFileSync(process.execPath, ['tools/container-release.mjs', 'verify'], { stdio: 'inherit' })
     })
   } else throw Error('Expected prepare or publish')
