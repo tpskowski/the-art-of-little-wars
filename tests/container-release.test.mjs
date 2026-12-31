@@ -148,19 +148,81 @@ test('all seven existing downloads and container.json are mandatory and checksum
   assert.throws(() => stage())
 })
 
-test('draft publication resumes only matching uploads and requires a final registry read', () => {
-  const files = new Map([['container.json', sha256('metadata')], ['host.zip', sha256('host')]])
-  const draft = { draft: true, prerelease: false, id: 123, name: 'The Art of Little Wars 0.1.23',
-    target_commitish: release.commit, author: { login: 'github-actions[bot]' }, tag_name: 'v0.1.23', assets: [] }
-  let created = false, checked = false, stable = false
+const releaseApi = 'repos/' + repository + '/releases'
+const newDraft = () => ({ draft: true, prerelease: false, id: 123, name: 'The Art of Little Wars 0.1.23',
+  target_commitish: release.commit, author: { login: 'github-actions[bot]' }, tag_name: 'v0.1.23', assets: [] })
+
+test('create returns the draft even when the release list is stale and assets appear later', async () => {
+  const draft = newDraft()
+  const files = new Map([['host.zip', sha256('host')]])
+  const waits = []
+  let lists = 0, creates = 0, uploads = 0, reads = 0, checked = false, published = false
+  const cli = (command, ...args) => {
+    assert.equal(command, 'api')
+    if (args.includes('--slurp')) {
+      lists++
+      return '[[]]'
+    }
+    if (args.includes('POST') && args.includes(releaseApi)) {
+      creates++
+      for (const field of ['tag_name=' + draft.tag_name, 'target_commitish=' + release.commit,
+        'name=' + draft.name, 'draft=true', 'generate_release_notes=true']) assert.ok(args.includes(field))
+      return JSON.stringify(draft)
+    }
+    if (args.includes('--input')) {
+      uploads++
+      assert.ok(args.includes('POST') && args.includes('Content-Type: application/octet-stream'))
+      assert.ok(args.includes('https://uploads.github.com/' + releaseApi + '/123/assets?name=host.zip'))
+      assert.ok(args.includes(join('release-files', 'host.zip')))
+      return '{}'
+    }
+    assert.ok(args.includes(releaseApi + '/123'))
+    if (args.includes('PATCH')) {
+      assert.ok(checked)
+      published = true
+      return '{}'
+    }
+    if (++reads === 2) draft.assets.push({ name: 'host.zip', digest: files.get('host.zip'), state: 'uploaded' })
+    return JSON.stringify(draft)
+  }
+  await publish(release, files, () => { checked = true }, cli, ms => waits.push(ms))
+  assert.deepEqual([lists, creates, uploads, reads, published], [1, 1, 1, 2, true])
+  assert.deepEqual(waits, [1000])
+})
+
+test('an invalid creation response or an incomplete inventory cannot publish a release', async () => {
+  const files = new Map([['host.zip', sha256('host')]])
+  let draft = null, uploads = 0, reads = 0
   const cli = (...args) => {
-    if (args.includes('--slurp')) return JSON.stringify([created ? [draft] : []])
-    if (args[1] === 'create') {
-      assert.ok(!created && args.includes('--draft') && args.includes('--generate-notes'))
-      created = true
-    } else if (args[1] === 'upload') {
+    if (args.includes('--slurp')) return '[[]]'
+    if (args.includes('--input')) { uploads++; return '{}' }
+    if (args.includes('POST')) return JSON.stringify(draft)
+    assert.deepEqual(args, ['api', releaseApi + '/123'])
+    reads++
+    return JSON.stringify(draft)
+  }
+  const run = () => publish(release, files, assert.fail, cli, () => {})
+  await assert.rejects(run(), /release ID/)
+  draft = { ...newDraft(), id: 0 }
+  await assert.rejects(run(), /release ID/)
+  draft = { ...newDraft(), author: { login: 'someone-else' } }
+  await assert.rejects(run(), /Unrelated/)
+  assert.equal(uploads, 0)
+  draft = newDraft()
+  await assert.rejects(run(), /Incomplete release draft/)
+  assert.deepEqual([uploads, reads], [1, 5])
+})
+
+test('draft publication resumes only matching uploads and requires a final registry read', async () => {
+  const files = new Map([['container.json', sha256('metadata')], ['host.zip', sha256('host')]])
+  const draft = newDraft()
+  let checked = false, stable = false
+  const cli = (...args) => {
+    if (args.includes('--slurp')) return JSON.stringify([[], [draft]])
+    if (args.includes('--input')) {
       for (const [name, digest] of files) {
         if (!args.includes(join('release-files', name))) continue
+        assert.ok(!draft.assets.some(asset => asset.name === name))
         draft.assets.push({ name, digest, state: 'uploaded' })
         if (draft.assets.length === 1) throw Error('interrupted')
       }
@@ -168,19 +230,22 @@ test('draft publication resumes only matching uploads and requires a final regis
       assert.ok(checked && args.includes('draft=false') && args.includes('make_latest=true'))
       stable = true
       draft.draft = false
-    } else return JSON.stringify(draft)
+    } else {
+      assert.deepEqual(args, ['api', releaseApi + '/123'])
+      return JSON.stringify(draft)
+    }
   }
   const retry = verify => publish(release, files, verify, cli)
-  assert.throws(() => retry(assert.fail), /interrupted/)
-  assert.throws(() => retry(() => { throw Error('image disappeared') }), /disappeared/)
+  await assert.rejects(retry(assert.fail), /interrupted/)
+  await assert.rejects(retry(() => { throw Error('image disappeared') }), /disappeared/)
   assert.equal(stable, false)
-  assert.throws(() => publish({ ...release, commit: 'b'.repeat(40) }, files, assert.fail, cli), /Unrelated/)
+  await assert.rejects(publish({ ...release, commit: 'b'.repeat(40) }, files, assert.fail, cli), /Unrelated/)
   draft.assets[0].digest = sha256('changed')
-  assert.throws(() => retry(assert.fail), /draft asset/)
+  await assert.rejects(retry(assert.fail), /draft asset/)
   draft.assets[0].digest = files.get('container.json')
-  retry(() => { checked = true })
+  await retry(() => { checked = true })
   assert.ok(stable)
-  assert.throws(() => retry(assert.fail), /published/)
+  await assert.rejects(retry(assert.fail), /published/)
 })
 
 test('Skopeo preserves the complete two-platform OCI index offline', {
