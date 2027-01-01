@@ -22,6 +22,6 @@ For optional game types, see [subsystems]({{sdk}}/README.md#subsystems). Keep a 
 
 Read [the plan](PLAN.md) and `{{sdk}}/docs/GETTING_STARTED.md`. For a generated starter, install host dependencies with npm ci in the host, then run npm ci and npm run check here. Build the host before npm run test:host or npm run release.
 
-Before each subsequent release, replace the starter example with real, anonymized cases and keep one file per earlier release in `tests/migrations/<version>.json`. See `{{sdk}}/docs/TESTING.md` for the expected documents, statuses and messages.
+Before each subsequent release, replace the starter example with real, anonymized cases and add each earlier version to `tests/migration-fixtures.json` when all cases match. For different expectations use a separate group or an unmapped `tests/migrations/<version>.json`. See `{{sdk}}/docs/TESTING.md` for the expected documents, statuses and messages.
 
 See [verification](VERIFICATION.md) and [release history](CHANGELOG.md). Add direct download links, game features, limitations, sources and licensing before distribution.

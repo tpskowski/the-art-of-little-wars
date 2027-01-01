@@ -2,7 +2,7 @@
 
 1. Review gameplay, sources and licenses. Keep secrets, tools, reference snapshots and unlicensed assets out of the public staging directory. Use the [SDK packer](../README.md#building-a-release) on trusted inputs only.
 2. Pick a semantic version. Add player-facing release notes to `manifest.history` and retain earlier entries, including skipped versions. Synchronize manifest.json, package.json and package-lock.json. Increment the package version for any distributable change, including style, example or asset changes. Change documentSchema only when the saved format changes.
-3. Review [historical lists](TESTING.md#historical-lists) from every earlier retained release. Run `npm ci` and `npm run release` with the debug host available. Require all [local and isolated host checks](TESTING.md) to pass before retention. Investigate differing bytes on a repeat build. Never replace a previously distributed archive or sidecar.
+3. Review [historical lists](TESTING.md#historical-lists) from every earlier retained release. Add the previous version to a matching fixture group or give it separate cases when expectations differ. Run `npm ci` and `npm run release` with the debug host available. Require all [local and isolated host checks](TESTING.md) to pass before retention. Investigate differing bytes on a repeat build. Never replace a previously distributed archive or sidecar.
 4. Keep the exact files below in Git. Mark *.lwmod binary. Use a lowercase SHA-256 digest, two spaces, the archive basename and a newline in the sidecar. The SDK inventory inside the ZIP serves a different purpose.
 
 ```text
