@@ -23,7 +23,22 @@ Use a new private data directory and an ephemeral loopback port. Stop the proces
 
 In a disposable host library, install an earlier package, save examples and update directly to the candidate. Verify the preview count, progress, saved selections, findings, pending notices and version history. Confirm that earlier packages stay installed for offline drafts and that failed migrations retain their original release.
 
-For each earlier retained release, create `tests/migrations/<version>.json` using its exact source version. The generator supplies a first example. Replace it with representative, anonymous lists saved by that release. Write the expected result independently of the converter.
+Cover every earlier retained source version exactly once. Existing `tests/migrations/<version>.json` files work without a mapping. To share identical cases, put the case array in a named file under `tests/migrations/` and list exact versions in `tests/migration-fixtures.json`. For example:
+
+```json
+[
+  { "fixture": "guard.json", "versions": ["0.1.0", "0.1.1"] },
+  { "fixture": "old-costs.json", "versions": ["0.1.2"] }
+]
+```
+
+Use a lowercase letter followed by lowercase letters, digits or hyphens and the extension `.json`. Paths and ranges are unsupported. Versions must be retained or the current manifest version, which the starter lists in preparation for the next update. Duplicate assignments, including a mapping plus a version file, fail. There is no default fixture.
+
+- For a compatible release, add the previous version to an existing group only after confirming all inputs, expected documents, statuses and messages match. When converting existing files, compare their contents before removing duplicates.
+- If any case differs, split those sources into a separate group or give each unmapped source its own version file. Preserve all earlier inputs. Review how a new destination affects every group, even when the schema stays the same.
+- Add `tests/migrations/*.json linguist-generated=true` to the repository’s `.gitattributes`. Keep mappings and test code visible. Expand the data diff when expectations change.
+
+Replace the starter example with representative anonymous lists from the source releases. Write expected results independently of the converter. Each fixture contains an array like this one.
 
 ```json
 [
@@ -38,7 +53,7 @@ For each earlier retained release, create `tests/migrations/<version>.json` usin
 
 The starter's package, host and release checks load the original catalog and release identity from the retained archive, verify its inventory and checksum, and run the candidate rules on each input. The checks compare the entire converted document, the inspection status and the module's change messages. The host computes additional differences separately. Include rule parameter changes that leave a finding's code and targets unchanged. Keep input lists stable when updating the expected results for a new release.
 
-The static checker validates the files without executing module code. Missing or malformed cases fail a new candidate and produce warnings on an already retained version. The checks cover only the lists provided, so include discontinued choices, overrides and notes. Keep these files outside the package.
+The static checker validates the files without executing module code. Missing or malformed cases fail the audit even when the candidate is already retained. The checks cover only the lists provided, so include discontinued choices, overrides and notes. Keep these files outside the package.
 
 ## Before a real game release
 

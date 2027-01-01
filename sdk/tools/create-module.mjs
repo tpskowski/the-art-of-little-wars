@@ -49,7 +49,8 @@ async function create() {
     const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
     const { name, version, engines } = pkg
     await mkdir(join(root, 'tests/migrations'), { recursive: true })
-    await write('tests/migrations/' + version + '.json', [{
+    await write('tests/migration-fixtures.json', [{ fixture: 'guard.json', versions: [version] }])
+    await write('tests/migrations/guard.json', [{
       document: { name: 'Guard' }, expected: { name: 'Guard' }, status: 'valid', changes: [],
     }])
     await write('package-lock.json', { name, version, lockfileVersion: 3, requires: true, packages: { '': { name, version, engines } } })

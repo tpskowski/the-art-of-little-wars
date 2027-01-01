@@ -1,4 +1,4 @@
-# ALW Module Standard 1.11
+# ALW Module Standard 1.12
 
 This standard describes how ALW repositories are maintained. It applies to new game modules. Existing implementations can adopt it without reorganizing working code or republishing unchanged releases.
 
@@ -8,7 +8,7 @@ The [SDK](../README.md), [public types](../index.ts), [manifest schema](../manif
 
 | Identifier | Change it when |
 | --- | --- |
-| Module standard 1.11 | Development conventions change. Document revisions here. |
+| Module standard 1.12 | Development conventions change. Document revisions here. |
 | hostApi | A new runtime contract is supported by the host. |
 | manifest.version | Any distributed bytes change, even CSS or examples. |
 | documentSchema | The format of a saved game document changes. |
@@ -19,7 +19,7 @@ Keep manifest.id stable within an edition. Use a separate ID for a new edition. 
 
 - Include complete player-facing [version history](../README.md#version-history) in each new manifest. Make rule entry points usable in the isolated migration worker.
 - New modules must declare `auto-migrate` from the first release and implement `migrate`. Keep the path from every published release of this edition, including skipped versions. Test preservation of selections, invalid lists, discontinued items and changes to selected profiles with unchanged totals. Document support and limitations in the verification record.
-- For every older retained version include at least one representative [migration case](TESTING.md#historical-lists) in `tests/migrations/<version>.json`. Check the complete expected document, verdict and module messages before retention. Existing published packages keep their original bytes.
+- For every older retained version include at least one representative [migration case](TESTING.md#historical-lists) via an explicit group in `tests/migration-fixtures.json` or its own `tests/migrations/<version>.json`. Mark only the case data as generated in GitHub reviews. Check the complete expected document, verdict and module messages before retention. Existing published packages keep their original bytes.
 - Use `alw-<id>` for the repository. Keep the reference host beside it, with relative paths. Document any different layout.
 - Keep permanent instructions in AGENTS.md and a game-specific plan in PLAN.md. Reference these guides instead of copying them. Include edition, exclusions, evidence, milestones and acceptance tests. See [starting a game](GETTING_STARTED.md) and [porting](PORTING.md).
 - README.md should identify the game, current download and checksum, supported API, installation, features, development workflow, limitations, sources and licensing. Record test evidence in VERIFICATION.md or docs/VERIFICATION.md and release history in CHANGELOG.md.
@@ -46,6 +46,7 @@ This is a static review of local development files. It recognizes common root ig
 
 ## Revision history
 
+- 1.12 allows explicit sharing of identical migration cases and requires complete coverage in static checks even after retention. API 1 and package formats stay unchanged.
 - 1.11 adds optional shared print styles and a printable starter with a fallback sheet. Test both paths against the same edited document.
 - 1.10 recommends stable IDs for optional print layouts and controls. The manifest and host API number are unchanged.
 - 1.9 recommends inherited editor theme variables, available in ALW 0.1.22. They are optional for API 1.

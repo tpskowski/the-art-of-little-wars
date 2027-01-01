@@ -4,7 +4,7 @@ Version 1 of the host API uses ordinary ES modules, JSON files, CSS and static a
 
 ## Creating and maintaining a game repository
 
-Start with the [walkthrough and planning prompt](docs/GETTING_STARTED.md). The host provides `npm run module:create` for new projects and `npm run module:check -- <directory>` for static review. [ALW Module Standard 1.11](docs/MODULE_STANDARD.md) describes development conventions separately from the API 1 contract below.
+Start with the [walkthrough and planning prompt](docs/GETTING_STARTED.md). The host provides `npm run module:create` for new projects and `npm run module:check -- <directory>` for static review. [ALW Module Standard 1.12](docs/MODULE_STANDARD.md) describes development conventions separately from the API 1 contract below.
 
 - [Host and game responsibilities](docs/ARCHITECTURE.md) · [Rules and data](docs/RULES_AND_DATA.md) · [Editor design](docs/DESIGN.md)
 - [Porting an existing application](docs/PORTING.md) · [Testing](docs/TESTING.md) · [Release checklist](docs/RELEASING.md)
@@ -36,7 +36,7 @@ The [manifest schema](manifest.schema.json) describes `manifest.json`. Use a sho
 | `labels` | `singular`, `plural` and `count` for the host controls |
 | `examples` | Optional array of paths to native document JSON files |
 | `epoch` | Optional unsigned 32-bit release sequence, default 0. Host 0.1.6 compares this first and semantic version second. For a numbering reset, increment it once and keep it on future releases and their history entries. Preserve earlier entries with their original epochs. Never reuse a version string. |
-| `capabilities` | API 1 recognizes `print`, `settings`, `auto-migrate` and legacy `migrate`. Standard 1.11 requires `auto-migrate` in new modules. |
+| `capabilities` | API 1 recognizes `print`, `settings`, `auto-migrate` and legacy `migrate`. Standard 1.12 requires `auto-migrate` in new modules. |
 
 Use ordinary unencrypted files in a single-disk, comment-free ZIP. Omit directory entries. The SDK generates `checksums.json` at the root with a SHA-256 hex digest for each other file, including the manifest. The server pins each list to the digest of the complete archive. Preserve the exact archive for recovery.
 
@@ -190,7 +190,7 @@ Keep the rules entry point independent of the editor and browser. Each list runs
 
 The host rechecks the list revision before saving. A conflict, invalid output or worker failure keeps the list and original release available for retry. Keep the original archive for backup imports.
 
-A successful update is final, with no opt-out, confirmation or separate snapshot. Only affected lists show a dialog. Unread reports survive interrupted opens until the browser acknowledges display. Revision history keeps the report for the normal retention period. Test [historical lists](docs/TESTING.md#historical-lists) from every earlier retained release before publishing.
+A successful update is final, with no opt-out, confirmation or separate snapshot. Only affected lists show a dialog. Unread reports survive interrupted opens until the browser acknowledges display. Revision history keeps the report for the normal retention period. Test [historical lists](docs/TESTING.md#historical-lists) from every earlier retained release before publishing. Identical cases may share one fixture through explicit version groups in `tests/migration-fixtures.json`. The SDK still checks each original archive independently.
 
 ### Older packages
 

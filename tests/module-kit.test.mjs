@@ -32,6 +32,7 @@ async function project(t, mode) {
 test('planning kit stays portable and refuses invalid inputs and overwrites', async t => {
   const { dir, generate, audit } = await project(t, '--plan-only')
   assert.match(audit(), /planning[\s\S]*0 errors, 0 warnings/)
+  assert.match(await readFile(join(dir, '.gitattributes'), 'utf8'), /^tests\/migrations\/\*\.json linguist-generated=true$/m)
   assert.equal(existsSync(join(dir, 'manifest.json')), false)
   assert.equal(existsSync(join(dir, 'package.json')), false)
   assert.match(await readFile(join(dir, 'AGENTS.md'), 'utf8'), /\.\.\/.*sdk\/docs\/MODULE_STANDARD/)
@@ -103,6 +104,10 @@ test('a new release must preserve historical selections, status and change messa
   tool('build')
   assert.match(tool('package'), /Verified migration from 0.1.0/)
   const cases = join(dir, 'tests/migrations/0.1.0.json')
+  await copyFile(join(dir, 'tests/migrations/guard.json'), cases)
+  await rm(join(dir, 'tests/migration-fixtures.json'))
+  assert.match(audit(), /0 errors/)
+  assert.match(tool('package'), /Verified migration from 0.1.0/)
   const [original] = JSON.parse(await readFile(cases))
   await writeFile(cases, '[]')
   assert.throws(audit, /Add migration fixtures for 0.1.0/)
@@ -116,6 +121,63 @@ test('a new release must preserve historical selections, status and change messa
     await writeFile(cases, JSON.stringify([{ ...original, ...change }]))
     assert.throws(() => tool('package'), message)
   }
+})
+
+test('shared cases still exercise each source catalog, identity and checksum', async t => {
+  const { dir, audit } = await project(t, '--starter')
+  const tool = command => run(dir, 'tools/module.mjs', command)
+  const mapping = join(dir, 'tests/migration-fixtures.json')
+  const map = groups => writeFile(mapping, JSON.stringify(groups))
+  const shared = { fixture: 'guard.json', versions: ['0.1.0', '0.1.1'] }
+  const sums = {}
+  for (const version of ['0.1.0', '0.1.1', '0.1.2', '0.1.3']) {
+    for (const file of ['manifest.json', 'package.json', 'package-lock.json']) {
+      const path = join(dir, file)
+      const data = JSON.parse(await readFile(path))
+      if (data.version === version) continue
+      data.version = version
+      if (data.history) data.history.push({ version, notes: 'Updated.' })
+      if (data.packages) data.packages[''].version = version
+      await writeFile(path, JSON.stringify(data))
+    }
+    if (version === '0.1.3') break
+    await writeFile(join(dir, 'src/catalog.json'), JSON.stringify({ version }))
+    tool('build')
+    const folder = join(dir, 'releases', version)
+    await mkdir(folder, { recursive: true })
+    for (const file of ['tiny.lwmod', 'tiny.lwmod.sha256'])
+      await copyFile(join(dir, 'dist', file), join(folder, file))
+    sums[version] = (await readFile(join(folder, 'tiny.lwmod.sha256'), 'utf8')).slice(0, 64)
+  }
+  const rules = join(dir, 'src/rules.mjs')
+  await writeFile(rules, (await readFile(rules, 'utf8'))
+    .replace('migrate(from, document)', 'migrate(from, document, previous)')
+    .replace('changes: []', 'changes: previous.version === from.version && (' + JSON.stringify(sums) +
+      ')[from.version] === from.digest ? (from.version === "0.1.2" ? ["Updated"] : []) : ["Wrong source"]'))
+  tool('build')
+  const legacy = join(dir, 'tests/migrations/0.1.2.json')
+  const [item] = JSON.parse(await readFile(join(dir, 'tests/migrations/guard.json')))
+  await writeFile(legacy, JSON.stringify([{ ...item, changes: ['Updated'] }]))
+  await map([shared])
+  assert.match(audit(), /3 verified archives, 0 errors/)
+  const output = tool('package')
+  for (const version of Object.keys(sums)) assert.ok(output.includes('Verified migration from ' + version))
+  for (const [groups, error] of [
+    [[shared, shared], /ambiguous migration fixtures for 0.1.0/],
+    [[shared, { ...shared, versions: ['0.1.2'] }], /ambiguous migration fixtures for 0.1.2/],
+    [[{ ...shared, versions: ['0.9.9'] }], /unknown source version/],
+    [[{ ...shared, fixture: '../guard.json' }], /invalid fixture name/],
+    [[{ ...shared, fixture: 'missing.json' }], /missing.json/],
+    [[{ ...shared, versions: ['0.1.0'] }], /Add migration fixtures for 0.1.1/],
+    [{}, /must be an array/],
+  ]) {
+    await map(groups)
+    assert.throws(audit, error)
+    assert.throws(() => tool('package'), error)
+  }
+  await map([shared])
+  await writeFile(join(dir, 'releases/0.1.1/tiny.lwmod.sha256'), 'wrong')
+  assert.throws(() => tool('package'), /sidecar mismatch for 0.1.1/)
 })
 
 test('artwork is optional and the checker flags a mislabeled JPEG', async t => {
