@@ -22,14 +22,14 @@ Run `docker compose config --quiet` and `docker compose pull alw`. Public packag
 
 ## First start
 
-Keep the same Compose project name and directory for setup, startup and upgrades so all commands use the same named volume. Pick your own username in place of `keeper`. If building locally, run these commands in the root of a trusted checkout. Skip this build if you already pulled the pinned image.
+Keep the same Compose project name and directory for setup, startup and upgrades so all commands use the same named volume. Pick your own administrator display name in place of `keeper`. If building locally, run these commands in the root of a trusted checkout. Skip this build if you already pulled the pinned image.
 
 ```sh
 docker compose config --quiet
 docker compose build --pull alw
 ```
 
-Run this in **Bash**. The prompts hide your input. The subshell discards both variables on exit. Use 2–48 ASCII letters, digits, periods, underscores or hyphens for the username. Choose a unique password of at least 10 characters and at most 512 UTF-8 bytes.
+Run this in **Bash**. The prompts hide your input. The subshell discards both variables on exit. Use a display name of 2–48 characters. Command-line setup leaves email empty, so sign in with that name. Quote names that contain spaces. Choose a unique password of at least 15 characters and at most 512 UTF-8 bytes.
 
 ```bash
 (

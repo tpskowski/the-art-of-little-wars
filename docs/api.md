@@ -13,10 +13,21 @@ All paths below are relative to `api/v1/`. Responses are JSON unless noted. Use 
 | POST | `setup` | Create the first administrator once, sign in and return the account |
 | POST | `login` | Start a new session and return the account |
 | POST | `logout` | Revoke the current session and clear the cookie, returning 204 |
-| GET | `admin/accounts` | List usernames, IDs and roles for administrators |
+| GET | `admin/accounts` | List accounts with display names, emails, sign-in names, IDs and roles for administrators |
 | POST | `admin/accounts` | Create a player and return 201 without changing the administrator session |
+| POST | `admin/invitations` | Send `{email}` to create a 48-hour invitation or `{email, replaceId}` to replace the matching active link. Duplicate creation and stale replacements return 409. Returns 201 with `{invitation, token}`. |
+| GET | `admin/invitations` | List active invitations with ID, email and `expiresAt` in Unix milliseconds. |
+| DELETE | `admin/invitations/{id}` | Revoke the specified invitation. Returns 409 if it is no longer active. |
+| POST | `invitations/preview` | Send `{token}` for the invited email without consuming the invitation. |
+| POST | `invitations/accept` | Send `{token, displayName, password}` while signed out. Creates the player at the invited email and signs them in. |
 
-Credentials contain only `username` and `password`. Usernames are case-insensitive and use 2–48 ASCII letters, digits, periods, hyphens or underscores. New passwords require at least 10 characters and at most 512 UTF-8 bytes. The server stores Argon2id password hashes and a hash of each random session token. Concurrent password work is bounded. Repeated failed attempts for one username can return 429.
+Share the token only in the URL fragment of `./?join#<token>`. Only its hash is stored. Invalid, expired, revoked or redeemed invitations return 410. Replacing a link invalidates the previous one. Pending invitations are cleared on backup recovery.
+
+The web interface uses invitations. The existing direct creation endpoint remains available for administrators. Send `displayName`, `email` and `password` to create a player directly. The first administrator may omit email. Display names accept 2–48 characters including spaces and may repeat. For older clients, creation accepts `username` as an alias for `displayName`. Player creation still requires email.
+
+Send `username` and `password` to sign in. Use the email address when supplied, otherwise the administrator’s display name or an existing account’s original username. Sign-in names are unique and ignore ASCII case. Account responses include `id`, `role`, `displayName`, `email` (nullable) and `username` (the sign-in name). Existing accounts keep their sign-in names as display names and have no email. The host does not send or verify mail.
+
+New passwords require at least 15 characters and at most 512 UTF-8 bytes. The server stores Argon2id password hashes and a hash of each random session token. Concurrent password work is bounded. Repeated failed attempts for one username can return 429.
 
 ## Game releases
 

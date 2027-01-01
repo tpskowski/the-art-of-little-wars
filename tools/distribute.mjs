@@ -39,7 +39,8 @@ files['START-HERE.txt'] = Buffer.from([
   'The Art of Little Wars',
   '',
   'Extract the entire archive. Run ' + (windows ? launcher : 'sh ' + launcher) + ' from the extracted directory.',
-  'Open http://127.0.0.1:4370/ and choose the first administrator username and password.',
+  'Open http://127.0.0.1:4370/ and choose an administrator display name and a password of at least 15 characters.',
+  'Email is optional for administrators. Sign in with your email if supplied, or your display name otherwise.',
   demo ? 'From Home, open Little Wars and choose New force.' :
     'Choose Administration from the account menu and install a trusted .lwmod file or HTTPS link. The game is enabled immediately.',
   'Only install game code from authors you trust. It runs in the signed-in browser.',

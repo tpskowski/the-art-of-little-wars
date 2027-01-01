@@ -62,6 +62,33 @@ async fn local_and_container_migration_endings_preserve_existing_libraries() {
 }
 
 #[tokio::test]
+async fn account_migration_keeps_existing_sign_in_names() {
+    use sqlx::{Connection, SqliteConnection};
+    let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0001_host.sql"))
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO accounts(id,username,password_hash,role) VALUES('a','Sam','old','player')",
+    )
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0008_account_names.sql"))
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let row: (String, Option<String>, String) = sqlx::query_as(
+        "SELECT display_name,email,password_hash FROM accounts WHERE username='sam' AND id='a'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(row, ("Sam".into(), None, "old".into()));
+}
+
+#[tokio::test]
 async fn package_source_migration_preserves_release_access_and_roster_pins() {
     use sqlx::{Connection, SqliteConnection};
     let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
@@ -134,7 +161,7 @@ async fn private_storage_cannot_be_served_as_client_assets() {
 }
 
 fn credentials(name: &str) -> Value {
-    json!({"username":name,"password":"a test passphrase"})
+    json!({"username":name,"password":"test passphrase"})
 }
 
 #[tokio::test]
@@ -258,7 +285,7 @@ async fn empty_host_first_admin_race_and_restart() {
             "POST",
             "setup",
             "",
-            json!({"username":"admin","password":"short"})
+            json!({"username":"admin","password":"x".repeat(14)})
         )
         .await
         .0,
@@ -271,6 +298,8 @@ async fn empty_host_first_admin_race_and_restart() {
     let (ok, failure) = if a.0 == 200 { (a, b) } else { (b, a) };
     assert_eq!((ok.0, failure.0), (200, 409), "{ok:?}, {failure:?}");
     assert_eq!(ok.2["role"], "admin");
+    assert_eq!(ok.2["displayName"], ok.2["username"]);
+    assert!(ok.2["email"].is_null());
     let set = ok.1[header::SET_COOKIE].to_str().unwrap();
     for attr in ["HttpOnly", "SameSite=Strict", "Secure", "Max-Age=3600"] {
         assert!(set.contains(attr));
@@ -303,18 +332,35 @@ async fn roles_session_rotation_expiration_and_logout() {
     let app = host.router();
     let (_, h, _) = call(&app, "POST", "setup", "", credentials("admin")).await;
     let admin = cookie(&h);
-    let mut other = credentials("Player");
+    let mut registration = credentials("River Song");
+    assert_eq!(
+        call(&app, "POST", "admin/accounts", admin, registration.clone())
+            .await
+            .0,
+        422
+    );
+    registration["email"] = json!("two@@example.org");
+    assert_eq!(
+        call(&app, "POST", "admin/accounts", admin, registration.clone())
+            .await
+            .0,
+        422
+    );
+    registration["email"] = json!("Player@example.org");
+    let mut other = registration.clone();
     other["role"] = json!("admin");
     assert_eq!(
         call(&app, "POST", "admin/accounts", admin, other).await.0,
         422
     );
-    let (code, _, player) =
-        call(&app, "POST", "admin/accounts", admin, credentials("Player")).await;
+    let (code, _, player) = call(&app, "POST", "admin/accounts", admin, registration.clone()).await;
     assert_eq!(code, 201);
     assert_eq!(player["role"], "player");
+    assert_eq!(player["displayName"], "River Song");
+    assert_eq!(player["email"], "Player@example.org");
+    registration["email"] = json!("PLAYER@example.org");
     assert_eq!(
-        call(&app, "POST", "admin/accounts", admin, credentials("PLAYER"))
+        call(&app, "POST", "admin/accounts", admin, registration)
             .await
             .0,
         409
@@ -325,13 +371,20 @@ async fn roles_session_rotation_expiration_and_logout() {
             "POST",
             "login",
             "",
-            json!({"username":"Player","password":"wrong"})
+            json!({"username":"Player@example.org","password":"wrong"})
         )
         .await
         .0,
         401
     );
-    let (code, h, account) = call(&app, "POST", "login", admin, credentials("player")).await;
+    let (code, h, account) = call(
+        &app,
+        "POST",
+        "login",
+        admin,
+        credentials("player@example.org"),
+    )
+    .await;
     assert_eq!(code, 200);
     assert_eq!(account, player);
     let auth = cookie(&h);
@@ -366,7 +419,7 @@ async fn roles_session_rotation_expiration_and_logout() {
     host.close().await;
     let host = open(&dir, 1).await;
     let app = host.router();
-    let (code, h, _) = call(&app, "POST", "login", "", credentials("player")).await;
+    let (code, h, _) = call(&app, "POST", "login", "", credentials("player@example.org")).await;
     assert_eq!(code, 200);
     tokio::time::sleep(Duration::from_millis(1100)).await;
     assert_eq!(

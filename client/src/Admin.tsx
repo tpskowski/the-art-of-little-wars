@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
-import { Box, CircleOff, PackageOpen, Plus, RefreshCw, Trash2, Upload, UserPlus } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Box, Check, Copy, CircleOff, PackageOpen, Plus, RefreshCw, Trash2, Upload, UserPlus } from 'lucide-react'
 import { errorMessage, latestAvailable } from './api.ts'
-import type { Account, Release } from './api.ts'
+import type { Account, Invitation, Release } from './api.ts'
 import { PackageDialog } from './PackageDialog.tsx'
 import { Backups } from './Backups.tsx'
 import { rememberPackage } from './packageFiles.ts'
-import { Busy, Credentials, Dialog, Problem, useTask, When } from './ui.tsx'
+import { Busy, Dialog, Problem, useTask, When } from './ui.tsx'
 import { useWorkspace } from './workspace.ts'
 
 type Action = 'enable' | 'disable' | 'remove'
@@ -29,33 +29,133 @@ export function Admin({ accounts, backups }: { accounts: boolean; backups: boole
 function Players() {
   const { api, account, notify } = useWorkspace()
   const [players, setPlayers] = useState<Account[]>()
-  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState<Invitation[]>([])
+  const [invite, setInvite] = useState<Invitation | null>()
   const task = useTask()
-  function load() { void task.run(async () => setPlayers(await api.accounts())) }
-  useEffect(load, [api])
+  const request = useRef(0)
+  const [loadError, setLoadError] = useState('')
+  async function load() {
+    const id = ++request.current
+    try {
+      const [users, invitations] = await Promise.all([api.accounts(), api.invitations()])
+      if (id !== request.current) return
+      setPlayers(users)
+      setPending(invitations)
+      setLoadError('')
+    } catch (err) {
+      if (id === request.current) setLoadError(errorMessage(err))
+    }
+  }
+  useEffect(() => {
+    if (!pending.length) return
+    const next = Math.min(...pending.map(item => item.expiresAt))
+    const timer = window.setTimeout(() => {
+      setPending(items => items.filter(item => item.expiresAt > Date.now()))
+    }, Math.max(0, next - Date.now()) + 50)
+    return () => window.clearTimeout(timer)
+  }, [pending])
+  useEffect(() => {
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [api])
+  function revoke(item: Invitation) {
+    if (!confirm('Revoke the invitation for ' + item.email + '?')) return
+    void task.run(async () => {
+      try {
+        await api.revoke(item.id)
+        notify('Invitation revoked.')
+      } finally {
+        await load()
+      }
+    })
+  }
   return <section>
     <div className="section-heading">
       <div><h2>Players</h2><p>Each player has a private library.</p></div>
-      <button className="primary" onClick={() => setOpen(true)}><UserPlus /> Add player</button>
+      <button className="primary" onClick={() => setInvite(null)}><UserPlus /> Invite player</button>
     </div>
-    <Problem retry={load}>{task.error}</Problem>
-    {task.busy && <Busy />}
+    <Problem retry={load}>{loadError}</Problem>
+    <Problem>{task.error}</Problem>
+    {(task.busy || (!players && !loadError)) && <Busy />}
     <ul className="rows">
       {players?.map(user => <li className="account-row" key={user.id}>
-        <div><strong>{user.username}</strong>{user.id === account.id && <small> (you)</small>}</div>
+        <div>
+          <strong>{user.displayName}</strong>{user.id === account.id && <small> (you)</small>}
+          {user.email && <small className="account-email">{user.email}</small>}
+        </div>
         <span>{user.role === 'admin' ? 'Administrator' : 'Player'}</span>
       </li>)}
     </ul>
-    {open && <Dialog title="Add player" close={() => setOpen(false)}>
-      <p>Choose the sign-in details for this player.</p>
-      <Credentials kind="player" onSubmit={async (name, password) => {
-        const newUser = await api.addPlayer(name, password)
-        setOpen(false)
-        notify(newUser.username + ' can now sign in.')
-        load()
-      }} />
-    </Dialog>}
+    {pending.length > 0 && <>
+      <div className="section-heading"><h2>Pending invitations</h2></div>
+      <ul className="rows">
+        {pending.map(item => <li className="account-row pending-invite" key={item.id}>
+          <div><strong>{item.email}</strong><small className="account-email">Expires <When time={item.expiresAt} /></small></div>
+          <div className="actions">
+            <button className="secondary" onClick={() => setInvite(item)}>Replace link</button>
+            <button className="text-button" disabled={task.busy} onClick={() => revoke(item)}>Revoke</button>
+          </div>
+        </li>)}
+      </ul>
+    </>}
+    {invite !== undefined && <InviteDialog initial={invite} close={() => { setInvite(undefined); load() }} />}
   </section>
+}
+
+function InviteDialog({ initial, close }: { initial: Invitation | null; close: () => void }) {
+  const { api } = useWorkspace()
+  const task = useTask()
+  const [email, setEmail] = useState(initial?.email ?? '')
+  const [result, setResult] = useState<{ invitation: Invitation; url: string }>()
+  const [copy, setCopy] = useState('')
+  const link = useRef<HTMLInputElement>(null)
+  const [expired, setExpired] = useState(false)
+  useEffect(() => {
+    if (!result) return
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, result.invitation.expiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [result])
+  const local = /^(localhost|127\..*|\[::1\]|0\.0\.0\.0)$/.test(location.hostname)
+  async function create() {
+    const { invitation, token } = await api.invite(email.trim(), initial?.id)
+    const url = new URL('./?join#' + token, document.baseURI)
+    setResult({ invitation, url: url.href })
+  }
+  async function copyLink() {
+    if (!result) return
+    try {
+      await navigator.clipboard.writeText(result.url)
+      setCopy('Copied')
+    } catch {
+      link.current?.select()
+      setCopy('Copy the selected link manually.')
+    }
+  }
+  return <Dialog title={expired ? 'Invitation expired' : result ? 'Invitation ready' : 'Invite player'} close={close} busy={task.busy}>
+    {local && <p className="invite-warning">This address works only on this computer. For other devices, open the library at its shared address and create the link there.</p>}
+    {expired ? <p>Close this dialog and create a new invitation.</p> : result ? <>
+      <p>Share this link privately with <strong className="invite-address">{result.invitation.email}</strong>.
+        Anyone with the link can claim the account once. It expires <When time={result.invitation.expiresAt} />.</p>
+      <label>Invitation link
+        <input ref={link} readOnly value={result.url} onFocus={e => e.target.select()} />
+      </label>
+      <p role="status">{copy}</p>
+      <div className="actions end">
+        <button className="secondary" onClick={close}>Done</button>
+        <button className="primary" onClick={copyLink}>{copy === 'Copied' ? <Check /> : <Copy />} Copy link</button>
+      </div>
+    </> : <form className="credentials" onSubmit={e => { e.preventDefault(); void task.run(create) }}>
+      <p>Create a link to share with the player. They choose their display name and password. No email is sent.</p>
+      <label>Email
+        <input type="email" required maxLength={254} autoComplete="off" readOnly={!!initial} value={email}
+          onChange={e => setEmail(e.target.value)} disabled={task.busy} />
+      </label>
+      {initial && <small>This will invalidate the previous link.</small>}
+      <Problem>{task.error}</Problem>
+      <button className="primary" disabled={task.busy}>{initial ? 'Replace link' : 'Create invitation link'}</button>
+    </form>}
+  </Dialog>
 }
 
 function Systems() {

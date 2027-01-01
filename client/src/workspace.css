@@ -66,6 +66,11 @@
 .rows:not(.list-rows) > li:first-child { border-top: 1px solid var(--rule); }
 .rows .account-row, .history li { justify-content: space-between; }
 .rows .account-row strong { font-size: 1.1rem; overflow-wrap: anywhere; }
+.account-row .account-email { display: block; overflow-wrap: anywhere; }
+.invite-address { overflow-wrap: anywhere; }
+.invite-warning { border-left: 3px solid var(--accent); padding-left: .8rem; }
+.rows .pending-invite { flex-wrap: wrap; }
+.pending-invite > div { min-width: 0; }
 .account-row span { color: var(--muted); }
 .admin-empty { text-align: center; padding-block: 5rem; border-block: 1px solid var(--rule); }
 .admin-empty svg.lucide { color: var(--brass); width: 46px; height: 46px; margin-bottom: 1rem; stroke-width: 1.25; }
@@ -99,8 +104,10 @@
 .list-rows .list-row { display: grid; grid-template-columns: 1fr minmax(15rem, .62fr) 8rem 172px; gap: 1rem; }
 .list-row:hover { background: color-mix(in srgb, var(--paper-raised) 70%, transparent); }
 .list-row > * { min-width: 0; overflow-wrap: anywhere; }
-.recent-list[style], .list-rows .list-row[style] {
+.recent .recent-list, .list-rows .list-row {
   padding-inline-start: 1.1rem;
+}
+.recent-list[style], .list-rows .list-row[style] {
   box-shadow: inset .42rem 0 var(--row-accent), inset .48rem 0 var(--muted);
 }
 .list-badge {

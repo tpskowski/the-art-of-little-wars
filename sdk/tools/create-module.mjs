@@ -57,7 +57,7 @@ async function create() {
       id, title, version, hostApi: 1, documentSchema: 1,
       rules: 'rules.mjs', ui: 'ui.mjs', catalog: 'catalog.json', styles: 'style.css',
       labels: { singular: 'force', plural: 'forces', count: 'units' },
-      capabilities: ['auto-migrate'],
+      capabilities: ['auto-migrate', 'print'],
       history: [{ version, notes: 'Initial release.' }],
     })
     await write('tsconfig.json', { compilerOptions: {

@@ -70,6 +70,8 @@ jobs:
           rustup default stable
       - if: steps.previous.outputs.reuse != 'true' && runner.os == 'Linux'
         run: npm run check
+      - if: steps.previous.outputs.reuse != 'true' && runner.os == 'Linux'
+        run: npm run test:print
       - if: steps.previous.outputs.reuse != 'true'
         run: npm run dist
       - name: Check the demo against published game downloads

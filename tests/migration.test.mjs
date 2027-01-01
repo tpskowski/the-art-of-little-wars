@@ -67,8 +67,8 @@ test('an install migrates all owners, keeps failures, and delivers private notic
   const credentials = username => ({ username, password: 'test account password' })
   const session = await api(server.base)('setup', 'POST', credentials('manager'))
   const admin = api(server.base, session.cookie)
-  await admin('admin/accounts', 'POST', credentials('player'), 201)
-  const user = await api(server.base)('login', 'POST', credentials('player'))
+  await admin('admin/accounts', 'POST', { ...credentials('player'), email: 'player@example.org' }, 201)
+  const user = await api(server.base)('login', 'POST', credentials('player@example.org'))
   const player = api(server.base, user.cookie)
   const install = async bytes => (await admin('admin/releases', 'POST', bytes)).data
   const first = await install(await fixture())

@@ -16,6 +16,8 @@ For normal releases omit `epoch`. If you reset numbering follow the SDK rules fo
 
 The starter packages optional `src/assets/library/card.jpg`, `src/assets/library/banner.jpg` and a transparent `src/assets/library/logo.png` for the ALW 0.1.5 system heading. Put the game title on the card and leave the count to the host. Keep editable originals in `docs/library-card/`.
 
+The editable starter includes an optional [print renderer]({{sdk}}/README.md#configurable-printing) with [shared layout helpers]({{sdk}}/README.md#shared-print-styles). Extend both the renderer and fallback sheet as you add selections.
+
 For optional game types, see [subsystems]({{sdk}}/README.md#subsystems). Keep a default for older hosts and test every choice.
 
 Read [the plan](PLAN.md) and `{{sdk}}/docs/GETTING_STARTED.md`. For a generated starter, install host dependencies with npm ci in the host, then run npm ci and npm run check here. Build the host before npm run test:host or npm run release.

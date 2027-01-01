@@ -4,7 +4,7 @@ Version 1 of the host API uses ordinary ES modules, JSON files, CSS and static a
 
 ## Creating and maintaining a game repository
 
-Start with the [walkthrough and planning prompt](docs/GETTING_STARTED.md). The host provides `npm run module:create` for new projects and `npm run module:check -- <directory>` for static review. [ALW Module Standard 1.9](docs/MODULE_STANDARD.md) describes development conventions separately from the API 1 contract below.
+Start with the [walkthrough and planning prompt](docs/GETTING_STARTED.md). The host provides `npm run module:create` for new projects and `npm run module:check -- <directory>` for static review. [ALW Module Standard 1.11](docs/MODULE_STANDARD.md) describes development conventions separately from the API 1 contract below.
 
 - [Host and game responsibilities](docs/ARCHITECTURE.md) · [Rules and data](docs/RULES_AND_DATA.md) · [Editor design](docs/DESIGN.md)
 - [Porting an existing application](docs/PORTING.md) · [Testing](docs/TESTING.md) · [Release checklist](docs/RELEASING.md)
@@ -36,7 +36,7 @@ The [manifest schema](manifest.schema.json) describes `manifest.json`. Use a sho
 | `labels` | `singular`, `plural` and `count` for the host controls |
 | `examples` | Optional array of paths to native document JSON files |
 | `epoch` | Optional unsigned 32-bit release sequence, default 0. Host 0.1.6 compares this first and semantic version second. For a numbering reset, increment it once and keep it on future releases and their history entries. Preserve earlier entries with their original epochs. Never reuse a version string. |
-| `capabilities` | API 1 recognizes `print`, `settings`, `auto-migrate` and legacy `migrate`. Standard 1.9 requires `auto-migrate` in new modules. |
+| `capabilities` | API 1 recognizes `print`, `settings`, `auto-migrate` and legacy `migrate`. Standard 1.11 requires `auto-migrate` in new modules. |
 
 Use ordinary unencrypted files in a single-disk, comment-free ZIP. Omit directory entries. The SDK generates `checksums.json` at the root with a SHA-256 hex digest for each other file, including the manifest. The server pins each list to the digest of the complete archive. Preserve the exact archive for recovery.
 
@@ -85,6 +85,50 @@ The [report checker](inspect.ts) runs during packing and inside the editor. A ma
 4. Use `:host([data-theme="dark"])` and inherited CSS custom properties if helpful. The shell supplies `--serif`, `--sans`, `--ink`, `--muted`, `--paper`, `--paper-raised`, `--paper-low`, `--rule`, `--accent` and `--focus`. For `print`, define a print stylesheet that works from any view. The host provides the Print action.
 
 Shadow DOM prevents accidental style leaks. Trusted code still runs in the application’s origin. Never render roster strings as HTML or interpret a backup as a package. Review dependencies before sharing an archive with an administrator.
+
+## Configurable printing
+
+For the host print dialog, declare the existing `print` capability and export `printing` from the UI entry alongside `mount`. Keep the editor's print stylesheet for older hosts and native browser commands. Releases with only the capability continue directly to browser printing. Releases without it get a text summary.
+
+```js
+export const printing = {
+  layouts: [{ id: 'full', title: 'Full roster' }, { id: 'compact', title: 'Compact' }],
+  options: [
+    { id: 'notes', title: 'Include notes', type: 'checkbox', default: false, layouts: ['full'] },
+    { id: 'order', title: 'Order', type: 'select', default: 'roster',
+      choices: [{ id: 'roster', title: 'Roster order' }, { id: 'name', title: 'By name' }] },
+  ],
+  render(root, snapshot, settings, { asset, catalog, signal }) {
+    const title = root.ownerDocument.createElement('h1')
+    title.textContent = snapshot.report.summary.name
+    root.append(title)
+    // Render selections from snapshot.document using settings.layout and settings.options.
+  },
+}
+```
+
+See [Printing and PrintSettings](index.ts). Declare at least one layout. The first is the default. Use unique lowercase ASCII letters and digits with optional interior hyphens for IDs within each list. Titles must be nonblank. A select needs choices and a default choice ID. Omit `layouts` to show an option everywhere. Only visible option values reach the renderer. Preferences are local to the browser, account, game ID and layout. Keep IDs stable across releases.
+
+Render static content in the supplied document. The host loads the release stylesheet and provides a snapshot copy, a read-only catalog, the asset resolver and a cancellation signal. Return a promise for asynchronous work and stop when aborted. Do not mount the editor or change the roster. Use text nodes for user content. Ensure the chosen layout includes only information intended for its audience.
+
+Style `main[data-alw-print="full"]` and similar selectors outside media queries for both the continuous preview and final output. The root also has `data-colour`. The host provides `--alw-print-width` and `--alw-print-height` (usable area), `--alw-print-size` (base font size) and `--alw-print-spacing` (unitless multiplier). Use relative sizes and leave page dimensions and margins to the host. The browser handles final pagination. Test long lists, both orientations, grayscale and ink-saving mode.
+
+## Shared print styles
+
+The host loads [print.css](print.css) in the isolated preview and print document. Use these optional classes on semantic elements. The host supplies the CSS, so a module does not need to package or import it. Unlayered module rules override the helpers. Scope editor-only resets to avoid overriding the print sheet.
+
+| Class | Use |
+| --- | --- |
+| `alw-print-header` | Group the title and metadata with the first content block. Put the list name in an h1. |
+| `alw-print-meta` | Wrap short labels, totals and other metadata across a row. |
+| `alw-print-section` | Space a section and keep an h2 or h3 with its content. |
+| `alw-print-table` | Format a full-width table with repeating thead and rows that prefer to stay together. |
+| `alw-print-number` | Align a numeric th or td to the end of its column. |
+| `alw-print-card` | Frame a short block such as a unit profile and keep it together where possible. |
+| `alw-print-keep` | Discourage splitting a short block without adding decoration. |
+| `alw-print-break` | Start a new printed page before a block. The continuous preview shows a dashed divider. |
+
+Long blocks can still split. Apply keep rules to individual entries, leaving long tables and whole rosters free to span pages. See [Little Wars](../modules/little-wars/ui/printing.mjs) for an illustrated sheet and a compact alternative. The [starter](templates/module/starter/src/ui.mjs) shows the minimum renderer and the fallback for hosts without these helpers.
 
 ## Editor theme
 

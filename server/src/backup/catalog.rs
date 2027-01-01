@@ -276,6 +276,7 @@ impl Store {
 
     pub fn list(&self) -> Result<Vec<Value>> {
         let mut entries = Vec::new();
+        let schema = library::schema_version();
         for item in fs::read_dir(&self.dest)? {
             let item = item?;
             if !item.file_type()?.is_file() {
@@ -296,13 +297,17 @@ impl Store {
             let mut value = read_json::<Value>(&self.record_path(id))
                 .unwrap_or_else(|_| json!({"id":id,"verified":false}));
             let meta = item.metadata()?;
-            if value["bytes"] != meta.len()
+            // Verification by a previous schema cannot qualify a point for
+            // health or retention. Keep the file and allow explicit verification.
+            if value["verifiedSchema"] != schema
+                || value["bytes"] != meta.len()
                 || value["file"] != name
                 || value["modified"] != modified(&meta)?
                 || value["id"] != id
             {
                 value["id"] = id.into();
                 value["verified"] = false.into();
+                value["rehearsed"] = false.into();
                 value["mirrored"] = false.into();
             } else if value["mirrored"] == true {
                 value["mirrored"] = json!(
@@ -449,6 +454,7 @@ impl Store {
         );
         let mut entry = json!({"id":m.id,"version":m.version,"created":m.created,"instance":m.instance,"reason":m.reason,
             "alw":m.alw,"sha256":digest,"verified":true,"rehearsed":true,"verifiedAt":crate::millis(),
+            "verifiedSchema":library::schema_version(),
             "file":path.file_name().unwrap().to_string_lossy(),"bytes":meta.len(),"modified":modified(&meta)?,
             "encrypted":path.extension().is_some_and(|e|e=="enc"),"mirrored":false});
         let record = self.record_path(&m.id);

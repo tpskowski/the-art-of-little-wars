@@ -1,7 +1,8 @@
 import type { Data, Manifest, ReleaseRef, Report, Backup } from '../../sdk/index.ts'
 
 export type Role = 'admin' | 'player'
-export type Account = { id: string; username: string; role: Role }
+export type Account = { id: string; username: string; displayName: string; email: string | null; role: Role }
+export type Invitation = { id: string; email: string; expiresAt: number }
 export type SessionInfo = { account: Account | null; needsSetup: boolean }
 export type Summary = Report['summary'] & Partial<Pick<Report, 'cost' | 'status'>>
 export type UpgradeProgress = {
@@ -126,15 +127,20 @@ export function client(auth?: Auth) {
 
   return {
     session: () => request<SessionInfo>('session'),
-    enter: (setup: boolean, username: string, password: string) =>
-      request<Account>(setup ? 'setup' : 'login', 'POST', { username, password }),
+    enter: (setup: boolean, username: string, password: string, email?: string) =>
+      request<Account>(setup ? 'setup' : 'login', 'POST', setup ? { displayName: username, email, password } : { username, password }),
     logout: () => request<void>('logout', 'POST'),
     accounts: () => request<Account[]>('admin/accounts'),
     backups: () => request<BackupStatus>('admin/backups'),
     manageBackup: (action: string, id?: string, confirm?: string) =>
       request<BackupResult>('admin/backups', 'POST', { action, id, confirm }),
-    addPlayer: (username: string, password: string) =>
-      request<Account>('admin/accounts', 'POST', { username, password }),
+    invitations: () => request<Invitation[]>('admin/invitations'),
+    invite: (email: string, replaceId?: string) =>
+      request<{ invitation: Invitation; token: string }>('admin/invitations', 'POST', { email, replaceId }),
+    revoke: (id: string) => request<void>('admin/invitations/' + id, 'DELETE'),
+    previewInvite: (token: string) => request<{ email: string }>('invitations/preview', 'POST', { token }),
+    acceptInvite: (token: string, displayName: string, password: string) =>
+      request<Account>('invitations/accept', 'POST', { token, displayName, password }),
     releases: () => request<Release[]>('admin/releases'),
     progress: (digest: string) => request<UpgradeProgress | null>('admin/releases/' + digest + '/progress'),
     versions: (system: string) => request<{ version: string; notes: string }[]>('systems/' + system + '/history'),

@@ -1,6 +1,6 @@
 # {{title}} working instructions
 
-This repository owns game system `{{id}}` for ALW host API 1. Follow ALW Module Standard 1.9.
+This repository owns game system `{{id}}` for ALW host API 1. Follow ALW Module Standard 1.11.
 
 Use the [editor theme]({{sdk}}/README.md#editor-theme) for shared colours and typography. Include fallbacks for older hosts.
 

@@ -9,6 +9,15 @@ use sqlx::{
 use std::collections::BTreeMap;
 
 pub const DB: &str = "library.sqlite";
+static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!();
+
+pub fn schema_version() -> i64 {
+    MIGRATIONS
+        .iter()
+        .last()
+        .expect("missing host schema")
+        .version
+}
 
 pub struct Description {
     pub inventory: Inventory,
@@ -87,12 +96,11 @@ pub async fn describe(root: &Path) -> Result<Description> {
     )
     .fetch_all(&mut db)
     .await?;
-    let migrator = sqlx::migrate!();
     ensure!(
         migrations
             .iter()
             .map(|m| m.0)
-            .eq(migrator.iter().map(|m| m.version)),
+            .eq(MIGRATIONS.iter().map(|m| m.version)),
         "Incompatible schema. Use the matching ALW build"
     );
     let schema = packages::hash(&serde_json::to_vec(&migrations)?);
@@ -180,6 +188,9 @@ pub async fn rehearse(root: &Path) -> Result<()> {
             .await?;
         crate::migrate(&db).await?;
         sqlx::query("DELETE FROM sessions").execute(&db).await?;
+        sqlx::query("DELETE FROM player_invitations")
+            .execute(&db)
+            .await?;
         sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
             .execute(&db)
             .await?;

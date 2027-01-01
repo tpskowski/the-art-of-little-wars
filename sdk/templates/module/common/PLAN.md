@@ -1,6 +1,6 @@
 # {{title}} implementation plan
 
-Module `{{id}}` · Host API 1 · ALW Module Standard 1.9
+Module `{{id}}` · Host API 1 · ALW Module Standard 1.11
 
 {{stage}}
 
@@ -47,7 +47,7 @@ Exit when a player can reproduce and correct the reference force without losing 
 
 Implement `auto-migrate` for isolated installation workers and provide complete version history in the manifest. Record supported source schemas, stable IDs and how discontinued choices remain editable. Test skipped releases, unaffected lists, profile changes with equal totals and newly illegal selections. Leave cross-edition conversion out of this module.
 
-Decide on print, examples, references, settings and exports. Explain omissions.
+Plan [print layouts and options]({{sdk}}/README.md#configurable-printing), including the fallback stylesheet. Decide on examples, references, settings and exports. Explain omissions.
 
 Exit when each advertised feature works on a representative list and tests/migrations/<version>.json covers every earlier release.
 

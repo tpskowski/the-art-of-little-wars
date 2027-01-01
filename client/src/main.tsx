@@ -20,7 +20,42 @@ import './theme-picker.css'
 
 const guest = client()
 
+function readInvitation() {
+  if (!new URLSearchParams(location.search).has('join')) return
+  return location.hash.slice(1)
+}
+
+function Join({ token, account, signedIn }: {
+  token: string; account: Account | null; signedIn: (player: Account) => void
+}) {
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (account) return
+    guest.previewInvite(token).then(result => setEmail(result.email)).catch(err => setError(errorMessage(err)))
+  }, [token, account])
+  return <>
+    <h2>Join the library</h2>
+    {account ? <p>You’re signed in as <strong>{account.displayName}</strong>. Open the original invitation in a private window, or sign out and reopen the link.</p>
+      : error ? <Problem>{error}</Problem> : !email ? <Busy>Checking invitation…</Busy> : <>
+        <p>Choose a display name and password. You’ll sign in with <strong className="invite-address">{email}</strong>.</p>
+        <Credentials kind="player" onSubmit={async (name, password) => {
+          const player = await guest.acceptInvite(token, name, password)
+          signedIn(player)
+          pref('session-change', uniqueKey())
+        }} />
+      </>}
+    <p><a href="./">{account ? 'Return to your library' : 'Already have an account? Sign in'}</a></p>
+  </>
+}
+
 function App() {
+  const [invitation, setInvitation] = useState(readInvitation)
+  useEffect(() => {
+    function update() { setInvitation(readInvitation()) }
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
   const [info, setInfo] = useState<SessionInfo>()
   const [error, setError] = useState('')
   const [expired, setExpired] = useState(false)
@@ -41,7 +76,7 @@ function App() {
   }, [])
   if (error) return <main className="center"><Problem retry={check}>{error}</Problem></main>
   if (!info) return <main className="center"><Busy>Opening the library…</Busy></main>
-  if (info.account) return <Workspace key={info.account.id} account={info.account} leave={leave} />
+  if (info.account && invitation === undefined) return <Workspace key={info.account.id} account={info.account} leave={leave} />
   const setup = info.needsSetup
   return <main className="entry-page">
     <div className="entry-border">
@@ -52,12 +87,17 @@ function App() {
         </div>
         <section className="entry-form">
           <img className="entry-ornament" src="./standard.svg" alt="" />
+          {invitation !== undefined ? <Join key={invitation} token={invitation} account={info.account} signedIn={account => {
+            history.replaceState(null, '', './')
+            setInvitation(undefined)
+            setInfo({ account, needsSetup: false })
+          }} /> : <>
           <h2>{setup ? 'Set up your library' : 'Welcome back'}</h2>
           <p>{setup ? 'Create the first administrator to install games and add players.' :
             expired ? 'Your session ended. Sign in again to continue.' : 'Sign in to your army library.'}</p>
-          <Credentials kind={setup ? 'setup' : 'login'} onSubmit={async (username, password) => {
+          <Credentials kind={setup ? 'setup' : 'login'} onSubmit={async (name, password, email) => {
             try {
-              const account = await guest.enter(setup, username, password)
+              const account = await guest.enter(setup, name, password, email)
               setInfo({ account, needsSetup: false })
               pref('session-change', uniqueKey())
             } catch (err) {
@@ -65,6 +105,7 @@ function App() {
               throw err
             }
           }} />
+          </>}
         </section>
       </div>
     </div>
