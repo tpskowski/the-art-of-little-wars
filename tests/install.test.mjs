@@ -42,8 +42,8 @@ test('installation, release pinning, private revisions, concurrent writes and ra
   const guest = api(server.base)
   const manager = await guest('setup', 'POST', credentials('manager'))
   const admin = api(server.base, manager.cookie)
-  await admin('admin/accounts', 'POST', credentials('player'), 201)
-  const user = await guest('login', 'POST', credentials('player'))
+  await admin('admin/accounts', 'POST', { ...credentials('player'), email: 'player@example.org' }, 201)
+  const user = await guest('login', 'POST', credentials('player@example.org'))
   const player = api(server.base, user.cookie)
   assert.deepEqual((await player('systems')).data, [])
   const archive = await fixture('1.0.0', { 'assets/library/list-logo.png': 'image', 'assets/library/list-logo-dark.png': 'image',
@@ -185,7 +185,7 @@ test('installation, release pinning, private revisions, concurrent writes and ra
   legacy.exec('UPDATE rosters SET archived=1; DELETE FROM _sqlx_migrations WHERE version=7')
   legacy.close()
   server = await startServer(data)
-  const again = api(server.base, (await api(server.base)('login', 'POST', credentials('player'))).cookie)
+  const again = api(server.base, (await api(server.base)('login', 'POST', credentials('player@example.org'))).cookie)
   const reopened = (await again(url)).data
   assert.equal(reopened.archived, false)
   assert.equal(reopened.revision, 19)

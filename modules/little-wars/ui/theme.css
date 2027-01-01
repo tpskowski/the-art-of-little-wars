@@ -249,3 +249,25 @@ em, .subtitle { font: italic 420 1rem/1.4 var(--serif); color: var(--muted); }
   .sheet th, .sheet td { padding-block: 3.5mm; }
   .sheet-time { margin: 6mm 0 9mm; }
 }
+
+/* The configurable sheet lives in its own document. Keep these rules independent of the editor. */
+main[data-alw-print] { --flag: #ad3629; --serif: Georgia, serif; color: #1b3038; }
+main[data-alw-print][data-side="blue"] { --flag: #325b97; }
+main[data-alw-print] header { text-align: center; border-color: var(--flag); }
+main[data-alw-print] header .alw-print-meta {
+  color: var(--flag); font-weight: bold; text-transform: uppercase; letter-spacing: .12em;
+}
+main[data-alw-print] header h1 { margin-top: .35em; font-weight: bold; }
+main[data-alw-print] header p { margin-top: .35em; font-style: italic; }
+main[data-alw-print] .alw-print-table :is(th, td) { vertical-align: middle; }
+main[data-alw-print] .alw-print-table img {
+  width: 3.5em; height: 3.5em; margin-right: .7em; object-fit: contain; vertical-align: middle;
+}
+main[data-alw-print] .lw-strength { margin-block: calc(1em * var(--alw-print-spacing)); }
+main[data-alw-print] .lw-strength > :first-child { color: var(--flag); font-size: 1.1em; margin-bottom: .5em; }
+main[data-alw-print] .lw-strength strong { font-weight: bold; }
+main[data-alw-print] .alw-print-card h2 { font-size: 1.1em; font-weight: bold; }
+main[data-alw-print] .alw-print-card p { margin-top: calc(.5em * var(--alw-print-spacing)); }
+main[data-alw-print] footer { text-align: center; font-style: italic; font-size: .9em; }
+main[data-alw-print="compact"] header h1 { font-size: 1.4em; text-align: left; }
+main[data-alw-print="compact"] .alw-print-table :is(th, td) { padding-block: calc(.25em * var(--alw-print-spacing)); }

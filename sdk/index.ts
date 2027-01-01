@@ -108,4 +108,34 @@ export interface Editor {
 
 export interface UI {
   mount(root: HTMLElement, session: Session): Editor
+  printing?: Printing
+}
+
+export interface PrintChoice {
+  id: string
+  title: string
+}
+
+export type PrintOption = PrintChoice & { layouts?: readonly string[] } & (
+  | { type: 'checkbox'; default: boolean }
+  | { type: 'select'; choices: readonly PrintChoice[]; default: string }
+)
+
+export interface PrintSettings {
+  layout: string
+  paper: 'A4' | 'Letter' | 'Legal' | 'A5'
+  orientation: 'portrait' | 'landscape'
+  margin: 'normal' | 'narrow' | 'wide' | 'none'
+  colour: 'colour' | 'grayscale' | 'ink-saving'
+  textSize: 'small' | 'normal' | 'large'
+  density: 'compact' | 'normal' | 'relaxed'
+  options: Record<string, boolean | string>
+}
+
+export interface Printing {
+  layouts: readonly PrintChoice[]
+  options?: readonly PrintOption[]
+  /** Render static content in the preview document. Resolve when the DOM is complete. */
+  render(root: HTMLElement, snapshot: Snapshot, settings: PrintSettings,
+    context: Pick<Session, 'asset' | 'catalog'> & { signal: AbortSignal }): void | Promise<void>
 }

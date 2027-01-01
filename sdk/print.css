@@ -1,0 +1,53 @@
+/* Optional helpers for the isolated print document. Module CSS takes precedence. */
+@layer alw-print {
+  .alw-print-header {
+    border-bottom: 3px double currentColor;
+    margin-block-end: calc(1em * var(--alw-print-spacing));
+    padding-block-end: calc(.7em * var(--alw-print-spacing));
+    break-inside: avoid;
+    break-after: avoid;
+  }
+  .alw-print-header h1 { margin: 0; font-size: 2em; line-height: 1.12; }
+  .alw-print-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .25em 1em;
+    font: .88em/1.35 Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .alw-print-section { margin-block: calc(1em * var(--alw-print-spacing)); }
+  .alw-print-section > :is(h2, h3) {
+    font-size: 1.22em;
+    border-bottom: 1px solid currentColor;
+    padding-bottom: .25em;
+    break-after: avoid;
+  }
+  .alw-print-table {
+    border-collapse: collapse;
+    width: 100%;
+    text-align: start;
+    font-variant-numeric: tabular-nums;
+  }
+  .alw-print-table thead { display: table-header-group; }
+  .alw-print-table tr, .alw-print-keep { break-inside: avoid; }
+  .alw-print-table :is(th, td) {
+    text-align: inherit;
+    vertical-align: top;
+    padding: calc(.48em * var(--alw-print-spacing)) .45em;
+    border-bottom: 1px solid #aaa;
+  }
+  .alw-print-table thead th { border-bottom: 1.5pt solid currentColor; }
+  .alw-print-table .alw-print-number { text-align: end; }
+  .alw-print-card {
+    border: 1px solid currentColor;
+    padding: calc(.8em * var(--alw-print-spacing));
+    margin-block: calc(.75em * var(--alw-print-spacing));
+    break-inside: avoid;
+  }
+  .alw-print-break { break-before: page; }
+  @media screen {
+    .alw-print-break { border-top: 1px dashed #aaa; padding-top: 1em; margin-top: 1em; }
+  }
+}

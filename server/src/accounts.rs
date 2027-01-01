@@ -5,7 +5,7 @@ use crate::{
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
     Extension, Json,
-    extract::{Request, State},
+    extract::{Path, Request, State},
     http::{HeaderMap, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -22,8 +22,11 @@ use std::{
 use uuid::Uuid;
 
 #[derive(Serialize, Clone, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
 pub struct Account {
     pub id: String,
+    display_name: String,
+    email: Option<String>,
     username: String,
     role: String,
 }
@@ -33,6 +36,22 @@ pub struct Account {
 pub struct Credentials {
     username: String,
     password: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Registration {
+    #[serde(alias = "username")]
+    display_name: String,
+    email: Option<String>,
+    password: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct LoginRecord {
+    #[sqlx(flatten)]
+    account: Account,
+    password_hash: String,
 }
 
 #[derive(Clone, Default)]
@@ -89,7 +108,7 @@ async fn current(host: &Host, headers: &HeaderMap) -> Result<Option<Account>> {
         return Ok(None);
     };
     Ok(sqlx::query_as(
-        "SELECT a.id, username, role FROM sessions s
+        "SELECT a.id, username, display_name, email, role FROM sessions s
          JOIN accounts a ON a.id=s.account_id
          WHERE token_hash=? AND expires_at>unixepoch()",
     )
@@ -141,10 +160,19 @@ impl Host {
         username: String,
         password: String,
     ) -> std::result::Result<(), String> {
-        register(self, Credentials { username, password }, true)
-            .await
-            .map(|_| ())
-            .map_err(|err| err.1)
+        let (_, tx) = register(
+            self,
+            Registration {
+                display_name: username,
+                email: None,
+                password,
+            },
+            true,
+            None,
+        )
+        .await
+        .map_err(|err| err.1)?;
+        tx.commit().await.map_err(|err| err.to_string())
     }
 
     pub async fn needs_setup(&self) -> std::result::Result<bool, sqlx::Error> {
@@ -169,13 +197,17 @@ pub async fn session(State(host): State<Host>, headers: HeaderMap) -> Result<Jso
     Ok(Json(json!({"account":account, "needsSetup":setup})))
 }
 
-async fn sign_in(host: &Host, account: Account, headers: &HeaderMap) -> Result<Response> {
+async fn sign_in(
+    host: &Host,
+    account: Account,
+    headers: &HeaderMap,
+    mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+) -> Result<Response> {
     let mut bytes = [0u8; 32];
     OsRng.fill_bytes(&mut bytes);
     let token = hex::encode(bytes);
     let hash = hex::encode(Sha256::digest(&token));
     let age = host.config.session_seconds;
-    let mut tx = host.db.begin().await?;
     sqlx::query("DELETE FROM sessions WHERE expires_at<=unixepoch() OR token_hash=?")
         .bind(session_key(headers))
         .execute(&mut *tx)
@@ -194,29 +226,63 @@ async fn sign_in(host: &Host, account: Account, headers: &HeaderMap) -> Result<R
         .into_response())
 }
 
-async fn register(host: &Host, input: Credentials, first: bool) -> Result<Account> {
-    let name = input.username.trim();
-    if !(2..=48).contains(&name.len())
-        || !name
+fn valid_email(email: &str) -> bool {
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    email.len() <= 254
+        && (1..=64).contains(&local.len())
+        && !local.starts_with('.')
+        && !local.ends_with('.')
+        && !local.contains("..")
+        && local
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
-    {
-        return Err(Error::invalid(
-            "Use 2–48 letters, numbers, periods, hyphens or underscores for the username.",
-        ));
+            .all(|b| b.is_ascii_alphanumeric() || b".!#$%&'*+/=?^_`{|}~-".contains(&b))
+        && domain.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
+async fn register(
+    host: &Host,
+    input: Registration,
+    first: bool,
+    invitation: Option<&str>,
+) -> Result<(Account, sqlx::Transaction<'static, sqlx::Sqlite>)> {
+    let name = input.display_name.trim();
+    if !(2..=48).contains(&name.chars().count()) || name.chars().any(char::is_control) {
+        return Err(Error::invalid("Use a display name with 2–48 characters."));
     }
-    if input.password.chars().count() < 10
+    let email = input
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if email.is_none() && !first {
+        return Err(Error::invalid("Enter an email address for this player."));
+    }
+    if email.is_some_and(|s| !valid_email(s)) {
+        return Err(Error::invalid("Enter a valid email address."));
+    }
+    if input.password.chars().count() < 15
         || input.password.len() > 512
         || input.password.trim().is_empty()
     {
         return Err(Error::invalid(
-            "Choose a password with at least 10 characters and at most 512 bytes.",
+            "Choose a password with at least 15 characters and at most 512 bytes.",
         ));
     }
     let role = if first { "admin" } else { "player" };
     let account = Account {
         id: Uuid::new_v4().to_string(),
-        username: name.to_string(),
+        username: email.unwrap_or(name).to_string(),
+        display_name: name.to_string(),
+        email: email.map(str::to_owned),
         role: role.into(),
     };
     let permit = host
@@ -233,56 +299,79 @@ async fn register(host: &Host, input: Credentials, first: bool) -> Result<Accoun
             .map_err(Error::internal)
     })
     .await??;
+    let mut tx = host.db.begin().await?;
+    if let Some(hash) = invitation {
+        // Recheck after password hashing. Revocation, replacement and competing
+        // submissions must never allow the same invitation to create two accounts.
+        let consumed = sqlx::query(
+            "DELETE FROM player_invitations WHERE token_hash=? AND email=? AND expires_at>unixepoch()",
+        )
+        .bind(hash)
+        .bind(&account.username)
+        .execute(&mut *tx)
+        .await?;
+        if consumed.rows_affected() != 1 {
+            return Err(inactive_invite());
+        }
+    }
     // The first-admin predicate and the write are one SQLite statement, even under a setup race.
     let row = sqlx::query(
-        "INSERT INTO accounts(id,username,role,password_hash)
-         SELECT ?,?,?,? WHERE ?=0 OR NOT EXISTS(SELECT 1 FROM accounts)
+        "INSERT INTO accounts(id,username,display_name,email,role,password_hash)
+         SELECT ?,?,?,?,?,? WHERE ?=0 OR NOT EXISTS(SELECT 1 FROM accounts)
          ON CONFLICT(username) DO NOTHING",
     )
     .bind(&account.id)
     .bind(&account.username)
+    .bind(&account.display_name)
+    .bind(&account.email)
     .bind(role)
     .bind(hash)
     .bind(first)
-    .execute(&host.db)
+    .execute(&mut *tx)
     .await?;
     if row.rows_affected() == 0 {
         return Err(Error::conflict(if first {
             "Setup is already complete. Please sign in."
         } else {
-            "That username is already in use."
+            "That email address is already in use."
         }));
     }
-    Ok(account)
+    if !first && invitation.is_none() {
+        sqlx::query("DELETE FROM player_invitations WHERE email=?")
+            .bind(&account.username)
+            .execute(&mut *tx)
+            .await?;
+    }
+    // The caller commits after inserting the session, if applicable.
+    Ok((account, tx))
 }
 
 pub async fn setup(
     State(host): State<Host>,
     headers: HeaderMap,
-    Json(input): Json<Credentials>,
+    Json(input): Json<Registration>,
 ) -> Result<Response> {
     if !host.needs_setup().await? {
         return Err(Error::conflict(
             "Setup is already complete. Please sign in.",
         ));
     }
-    let account = register(&host, input, true).await?;
-    sign_in(&host, account, &headers).await
+    let (account, tx) = register(&host, input, true, None).await?;
+    sign_in(&host, account, &headers, tx).await
 }
 
 pub async fn create(
     State(host): State<Host>,
-    Json(input): Json<Credentials>,
+    Json(input): Json<Registration>,
 ) -> Result<(StatusCode, Json<Account>)> {
-    Ok((
-        StatusCode::CREATED,
-        Json(register(&host, input, false).await?),
-    ))
+    let (account, tx) = register(&host, input, false, None).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(account)))
 }
 
 pub async fn list(State(host): State<Host>) -> Result<Json<Vec<Account>>> {
     Ok(Json(
-        sqlx::query_as("SELECT id, username, role FROM accounts ORDER BY role,username")
+        sqlx::query_as("SELECT id, username, display_name, email, role FROM accounts ORDER BY role,display_name COLLATE NOCASE,username")
             .fetch_all(&host.db)
             .await?,
     ))
@@ -297,19 +386,20 @@ pub async fn login(
     let failed = || {
         Error(
             StatusCode::UNAUTHORIZED,
-            "The username or password is incorrect.".into(),
+            "The sign-in details are incorrect.".into(),
         )
     };
-    if username.len() > 48 || input.password.len() > 512 {
+    if username.len() > 254 || input.password.len() > 512 {
         return Err(failed());
     }
     host.login_limiter.check(username)?;
-    let found: Option<(String, String, String, String)> =
-        sqlx::query_as("SELECT id,username,role,password_hash FROM accounts WHERE username=?")
-            .bind(username)
-            .fetch_optional(&host.db)
-            .await?;
-    let hash = found.as_ref().map(|row| row.3.clone());
+    let found: Option<LoginRecord> = sqlx::query_as(
+        "SELECT id,username,display_name,email,role,password_hash FROM accounts WHERE username=?",
+    )
+    .bind(username)
+    .fetch_optional(&host.db)
+    .await?;
+    let hash = found.as_ref().map(|row| row.password_hash.clone());
     let permit = host
         .password_slots
         .clone()
@@ -333,9 +423,9 @@ pub async fn login(
     if !verified {
         return Err(failed());
     }
-    let (id, username, role, _) = found.ok_or_else(failed)?;
-    host.login_limiter.clear(&username);
-    sign_in(&host, Account { id, username, role }, &headers).await
+    let account = found.ok_or_else(failed)?.account;
+    host.login_limiter.clear(username);
+    sign_in(&host, account, &headers, host.db.begin().await?).await
 }
 
 pub async fn logout(State(host): State<Host>, headers: HeaderMap) -> Result<Response> {
@@ -356,4 +446,156 @@ pub async fn logout(State(host): State<Host>, headers: HeaderMap) -> Result<Resp
         StatusCode::NO_CONTENT,
     )
         .into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteRequest {
+    email: String,
+    #[serde(rename = "replaceId")]
+    replace_id: Option<String>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Invitation {
+    id: String,
+    email: String,
+    expires_at: i64,
+}
+
+pub async fn invite(
+    State(host): State<Host>,
+    Json(input): Json<InviteRequest>,
+) -> Result<(StatusCode, Json<Value>)> {
+    let email = input.email.trim();
+    if !valid_email(email) {
+        return Err(Error::invalid("Enter a valid email address."));
+    }
+    let mut bytes = [0u8; 32];
+    OsRng.fill_bytes(&mut bytes);
+    let token = hex::encode(bytes);
+    let hash = hex::encode(Sha256::digest(&token));
+    let mut tx = host.db.begin().await?;
+    sqlx::query("DELETE FROM player_invitations WHERE expires_at<=unixepoch()")
+        .execute(&mut *tx)
+        .await?;
+    if let Some(id) = input.replace_id {
+        let deleted = sqlx::query(
+            "DELETE FROM player_invitations WHERE id=? AND email=? AND expires_at>unixepoch()",
+        )
+        .bind(id)
+        .bind(email)
+        .execute(&mut *tx)
+        .await?;
+        if deleted.rows_affected() == 0 {
+            return Err(stale_invitation());
+        }
+    }
+    let invitation: Invitation = sqlx::query_as(
+        "INSERT INTO player_invitations(id,email,token_hash,expires_at)
+         SELECT ?,?,?,unixepoch()+172800 WHERE NOT EXISTS(SELECT 1 FROM accounts WHERE username=?)
+         ON CONFLICT(email) DO NOTHING
+         RETURNING id,email,expires_at*1000 AS expires_at",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(email)
+    .bind(hash)
+    .bind(email)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| Error::conflict("That email already has an account or pending invitation. Check the player list before replacing a link."))?;
+    tx.commit().await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({"invitation": invitation, "token": token})),
+    ))
+}
+
+pub async fn pending(State(host): State<Host>) -> Result<Json<Vec<Invitation>>> {
+    Ok(Json(
+        sqlx::query_as(
+            "SELECT id,email,expires_at*1000 AS expires_at FROM player_invitations
+         WHERE expires_at>unixepoch() ORDER BY email",
+        )
+        .fetch_all(&host.db)
+        .await?,
+    ))
+}
+
+fn stale_invitation() -> Error {
+    Error::conflict("This invitation is no longer active. Check the updated player list.")
+}
+
+pub async fn revoke(State(host): State<Host>, Path(id): Path<String>) -> Result<StatusCode> {
+    let deleted =
+        sqlx::query("DELETE FROM player_invitations WHERE id=? AND expires_at>unixepoch()")
+            .bind(id)
+            .execute(&host.db)
+            .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(stale_invitation());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteToken {
+    token: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Acceptance {
+    token: String,
+    display_name: String,
+    password: String,
+}
+
+fn inactive_invite() -> Error {
+    Error(StatusCode::GONE, "This invitation is invalid, expired or already used. Sign in or ask the administrator for a new link.".into())
+}
+
+async fn invited_email(host: &Host, token: &str) -> Result<(String, String)> {
+    if token.len() != 64 {
+        return Err(inactive_invite());
+    }
+    let hash = hex::encode(Sha256::digest(token));
+    let email = sqlx::query_scalar(
+        "SELECT email FROM player_invitations WHERE token_hash=? AND expires_at>unixepoch()",
+    )
+    .bind(&hash)
+    .fetch_optional(&host.db)
+    .await?
+    .ok_or_else(inactive_invite)?;
+    Ok((email, hash))
+}
+
+pub async fn preview(
+    State(host): State<Host>,
+    Json(input): Json<InviteToken>,
+) -> Result<Json<Value>> {
+    let (email, _) = invited_email(&host, &input.token).await?;
+    Ok(Json(json!({"email":email})))
+}
+
+pub async fn accept(
+    State(host): State<Host>,
+    headers: HeaderMap,
+    Json(input): Json<Acceptance>,
+) -> Result<Response> {
+    if current(&host, &headers).await?.is_some() {
+        return Err(Error::conflict(
+            "Sign out before accepting this invitation.",
+        ));
+    }
+    let (email, hash) = invited_email(&host, &input.token).await?;
+    let registration = Registration {
+        display_name: input.display_name,
+        email: Some(email),
+        password: input.password,
+    };
+    let (account, tx) = register(&host, registration, false, Some(&hash)).await?;
+    sign_in(&host, account, &headers, tx).await
 }

@@ -16,7 +16,7 @@ Use the Home and game tabs to navigate back from a list. Save status, undo, redo
 
 ## Changes in 0.1.20
 
-In an open list, use the link icon beside your account to preview and copy text for Discord or download a JSON backup. Long lists are split into messages. Check the preview before sharing. The printer icon opens the game's print layout or a summary for games without one.
+In an open list, use the link icon beside your account to preview and copy text for Discord or download a JSON backup. Long lists are split into messages. Check the preview before sharing. The printer icon or Ctrl/Cmd+P opens print options for configurable layouts and text summaries. Choose paper, orientation, margins, colour, text size and spacing. Preferences stay in this browser for each account, game and layout. Choose **Print / Save PDF** in the preview to check page breaks and printer settings in the browser dialog. While the preview is open, the browser menu shows instructions to avoid printing the original roster with different options. Games with only a print stylesheet continue directly to the browser dialog.
 
 ## Changes in 0.1.19
 
@@ -106,7 +106,13 @@ Stop the server with Ctrl+C. The next start reuses the database. The demo seeds 
 
 Run `npm start` after `npm ci` or launch the **host** ZIP. The regular host and demo use separate default data directories. Each has its own first administrator. Set `LW_DATA_DIR` to use a specific installation.
 
-Open the account menu at the top right. In **Administration → Accounts**, choose **Add player**. Players can sign in and build lists using the enabled games. Only an administrator sees the package and account controls.
+## Invite a player
+
+From the account menu open **Administration → Accounts → Invite player**. Enter their email and choose **Create invitation link**. Copy the link before closing the dialog and send it privately. The app does not send email. Anyone holding the link can use it once in the next 48 hours. The player chooses a display name and a password of at least 15 characters and is signed in immediately. For later sign-ins they use the invited email.
+
+Creating another invitation for the same email leaves the current link intact. Under **Pending invitations**, choose **Replace link** to invalidate a lost link or **Revoke** to cancel it. Restoring a backup clears pending invitations.
+
+Create links from the address players use to reach this library. The [Windows tray](docs/windows.md) and localhost links work only on the same computer. For other devices, run the portable host or Docker behind a shared HTTPS address and open that address before inviting players.
 
 ## Finding a game or list
 
@@ -209,6 +215,7 @@ Complete first setup locally before exposing the site. The binary refuses a non-
 | `npm run build` | Type-check, build the client and compile the Rust debug binary without a game directory |
 | `npm test` | Test the SDK, temporary fixture, save queue, actual HTTP service and Rust account controls |
 | `npm run test:modules` | Test module generation, static checks and release retention using a prebuilt debug host |
+| `npm run test:print` | Check print controls and multi-page PDF output in headless Chrome or Chromium. Set `CHROME_BIN` if the browser is outside the usual locations. |
 | `npm run test:demo` | Check the sample rules, editor, player workflow and one-time seed |
 | `npm run test:docker` | Build and test the production image on a local Linux Docker engine using a disposable library |
 | `npm run check` | Build, run the host and demo suites and pack the sample |

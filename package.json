@@ -11,6 +11,7 @@
     "module:create": "node sdk/tools/create-module.mjs",
     "module:check": "node sdk/tools/check-module.mjs",
     "test:modules": "node --test tests/module-kit.test.mjs",
+    "test:print": "node --test tests/print.integration.mjs",
     "test:docker": "node --test tests/docker.integration.mjs",
     "dev": "node tools/cargo.mjs build && node tools/dev.mjs",
     "dev:client": "vite --config client/vite.config.ts",

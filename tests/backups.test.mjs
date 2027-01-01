@@ -54,8 +54,8 @@ test('online WAL, system recovery point, migration reports, users, sessions, rep
   assert.equal(health.build, version.build)
   assert.equal(spawnSync(exe, ['--version'], { encoding: 'utf8', windowsHide: true }).stdout.trim(),
     'little-wars ' + pkg.version + ' (' + health.build + ')')
-  const user = { username: 'player', password: randomUUID() }
-  await admin('admin/accounts', 'POST', user, 201)
+  const user = { username: 'player@example.org', password: randomUUID() }
+  await admin('admin/accounts', 'POST', { displayName: 'Player', email: user.username, password: user.password }, 201)
   const login = (base, who) => api(base)('login', 'POST', who)
   const { cookie } = await login(server.base, user)
   const player = api(server.base, cookie)
@@ -76,6 +76,7 @@ test('online WAL, system recovery point, migration reports, users, sessions, rep
   const history = (await player(path + '/history')).data
   assert.equal(history.length, 3)
   assert.ok(history[0].migration)
+  const { token } = (await admin('admin/invitations', 'POST', { email: 'pending@example.org' }, 201)).data
   const point = run(['create', 'full', '--reason', 'upgrade', '--require-rehearsal'])
   assert.equal(point.alw.counts.migrationReports, 1)
   assert.equal(point.version, pkg.version)
@@ -86,6 +87,8 @@ test('online WAL, system recovery point, migration reports, users, sessions, rep
   run(['restore', point.id, '--to', target])
   run(['restore', point.id, '--to', target], 1)
   const restored = await start(target)
+  await api(restored.base)('invitations/preview', 'POST', { token }, 410)
+  await api(server.base)('invitations/preview', 'POST', { token })
   await api(restored.base, cookie)('rosters', 'GET', undefined, 401)
   const reopened = api(restored.base, (await login(restored.base, user)).cookie)
   const roster = (await reopened(path)).data
@@ -171,6 +174,24 @@ test('a local file cannot satisfy mirror policy through an alias, a hard link or
   assert.equal(run(['status']).healthy, false)
   run(['prune', '--apply'], 1)
   assert.equal(run(['list']).length, 2)
+})
+
+test('previous verification records cannot qualify for health or block current retention', async t => {
+  const { data, dir, run } = await setup(t)
+  const config = join(dir, 'settings.json')
+  await writeFile(config, JSON.stringify({ keep: 1 }))
+  run(['configure', config])
+  const old = run(['create', 'full'])
+  const path = join(data, '.alw-control', 'records', old.id + '.json')
+  const record = JSON.parse(await readFile(path))
+  delete record.verifiedSchema
+  await writeFile(path, JSON.stringify(record))
+  assert.equal(run(['status']).healthy, false)
+  const first = run(['create', 'full'])
+  const latest = run(['create', 'full'])
+  assert.equal(run(['status']).healthy, true)
+  assert.deepEqual(run(['prune', '--apply']).candidates, [first.id])
+  assert.deepEqual(run(['list']).map(p => p.id), [latest.id, old.id])
 })
 
 test('health measures snapshot age even after a fresh verification', async t => {

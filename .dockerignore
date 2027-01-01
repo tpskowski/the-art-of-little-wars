@@ -10,6 +10,7 @@
 !client/public/**
 !client/src/**
 !sdk/*.ts
+!sdk/print.css
 !tools/worker-sdk.mjs
 !tools/release.mjs
 !Cargo.toml

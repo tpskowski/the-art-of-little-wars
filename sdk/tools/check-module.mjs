@@ -37,7 +37,7 @@ async function audit(root) {
   function warn(message) { warnings++; console.log('WARNING ' + message) }
   const suggest = message => console.log('TIP ' + message)
   const planning = !has('manifest.json') && !has('package.json') && !has('releases') && has('PLAN.md')
-  console.log('ALW Module Standard 1.9 · ' + (planning ? 'planning' : 'implementation') + ' · ' + root)
+  console.log('ALW Module Standard 1.11 · ' + (planning ? 'planning' : 'implementation') + ' · ' + root)
   for (const file of ['AGENTS.md', 'PLAN.md', 'README.md', 'CHANGELOG.md']) {
     if (!has(file) || !(await read(file)).trim()) warn('Add ' + file)
   }
@@ -75,7 +75,7 @@ async function audit(root) {
     if (!notes.has(version)) requireNotes('Add version history for ' + version)
     if (!manifest.capabilities?.includes('auto-migrate')) {
       const report = retained ? warn : fail
-      report('Standard 1.9 requires auto-migrate for new releases. Keep published archives unchanged.')
+      report('Standard 1.11 requires auto-migrate for new releases. Keep published archives unchanged.')
     }
     if (!retained) warn('No retained release for ' + version + '. Run npm run release when ready.')
     else if (has('README.md') && !(await read('README.md')).includes('releases/' + version + '/' + name + '.sha256'))

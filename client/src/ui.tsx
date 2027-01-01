@@ -77,36 +77,62 @@ export function Dialog({ title, close, children, busy = false, onShown }: {
   )
 }
 
+const passwordMinimum = 15
+
+// Match Rust's char count and UTF-8 byte limits. HTML length attributes count UTF-16 units.
+export function registrationProblem(name: string, password: string) {
+  const length = Array.from(name).length
+  if (length < 2 || length > 48 || /\p{Cc}/u.test(name)) return 'Use a display name with 2–48 characters.'
+  if (Array.from(password).length < passwordMinimum || /^\p{White_Space}*$/u.test(password)) {
+    return 'Choose a password with at least ' + passwordMinimum + ' characters that is not all whitespace.'
+  }
+  if (new TextEncoder().encode(password).length > 512) return 'Choose a password of at most 512 UTF-8 bytes.'
+  return ''
+}
+
 export function Credentials({ kind, onSubmit }: {
   kind: 'setup' | 'login' | 'player'
-  onSubmit: (username: string, password: string) => Promise<unknown>
+  onSubmit: (name: string, password: string, email: string) => Promise<unknown>
 }) {
   const [visible, setVisible] = useState(false)
   const task = useTask()
+  const nameId = useId()
+  const emailId = useId()
   const passwordId = useId()
   const create = kind !== 'login'
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    void task.run(() => onSubmit(String(data.get('username')).trim(), String(data.get('password'))))
+    const name = String(data.get(create ? 'displayName' : 'username')).replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')
+    const email = String(data.get('email') ?? '').trim()
+    const password = String(data.get('password'))
+    const problem = create && registrationProblem(name, password)
+    if (problem) return task.setError(problem)
+    void task.run(() => onSubmit(name, password, email))
   }
-  const action = { setup: 'Create administrator', login: 'Sign in', player: 'Create player' }[kind]
+  const action = { setup: 'Create administrator', login: 'Sign in', player: 'Create account and sign in' }[kind]
   return <form className="credentials" onSubmit={submit}>
-    <label>Username
-      <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-        minLength={2} maxLength={48} required />
-    </label>
+    <div>
+      <label htmlFor={nameId}>{create ? 'Display name' : 'Email or username'}</label>
+      <input id={nameId} name={create ? 'displayName' : 'username'} autoComplete={create ? 'nickname' : 'username'}
+        autoCapitalize="none" spellCheck={false} required />
+    </div>
+    {kind === 'setup' && <div>
+      <label htmlFor={emailId}>Email (optional)</label>
+      <input id={emailId} name="email" type="email" autoComplete="email" autoCapitalize="none"
+        spellCheck={false} maxLength={254} />
+      <small>Leave blank to sign in with your display name.</small>
+    </div>}
     <div>
       <label htmlFor={passwordId}>Password</label>
       <div className="password">
         <input id={passwordId} name="password" type={visible ? 'text' : 'password'}
-          autoComplete={create ? 'new-password' : 'current-password'}
-          minLength={create ? 10 : 1} maxLength={512} required />
+          autoComplete={create ? 'new-password' : 'current-password'} required />
         <IconButton title={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(v => !v)}>
           {visible ? <EyeOff /> : <Eye />}
         </IconButton>
       </div>
-      {create && <small>Use at least 10 characters.</small>}
+      {create && <small>Use at least {passwordMinimum} characters.</small>}
     </div>
     <Problem>{task.error}</Problem>
     <button className="primary" disabled={task.busy}>

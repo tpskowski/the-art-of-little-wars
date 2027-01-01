@@ -26,11 +26,11 @@ function AccountMenu({ current, openThemes, logout, admin }: MenuProps & { admin
   return <div ref={menu} className="account-menu" onKeyDown={e => {
     if (e.key === 'Escape') { setOpen(false); menu.current?.querySelector('button')?.focus() }
   }}>
-    <button aria-label={'Account menu for ' + account.username} aria-expanded={open} onClick={() => setOpen(!open)}>
-      <UserRound /><span>{account.username}</span><ChevronDown />
+    <button aria-label={'Account menu for ' + account.displayName} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <UserRound /><span>{account.displayName}</span><ChevronDown />
     </button>
     {open && <div className="account-options">
-      <strong>{account.username}</strong>
+      <strong>{account.displayName}</strong>
       <small>{account.role === 'admin' ? 'Administrator' : 'Player'}</small>
       <button className="account-action" aria-haspopup="dialog" onClick={() => {
         setOpen(false)

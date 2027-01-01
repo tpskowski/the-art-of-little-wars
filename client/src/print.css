@@ -1,0 +1,38 @@
+.dialog:has(.print-layout) { width: min(96vw, 1120px); max-height: 95dvh; }
+.print-layout { display: grid; grid-template-columns: minmax(19rem, .85fr) 1.65fr; gap: 1.5rem; }
+.print-controls, .print-pane { min-width: 0; }
+.print-controls { display: grid; gap: .9rem; align-content: start; }
+.print-controls label { display: block; min-width: 0; overflow-wrap: anywhere; }
+.print-controls select { margin-top: .25rem; padding: .47rem .4rem; }
+.print-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.print-controls fieldset { border: 0; border-top: 1px solid var(--rule); padding: .6rem 0 0; min-width: 0; }
+.print-controls legend { padding-right: .6rem; color: var(--muted); }
+.print-controls fieldset label + label { margin-top: .65rem; }
+.print-controls .print-check { display: flex; align-items: center; gap: .6rem; cursor: pointer; }
+.print-controls .print-check input[type="checkbox"] {
+  flex: none; margin: 0; width: 1.1rem; height: 1.1rem; accent-color: var(--accent);
+}
+.print-controls .text-button { justify-self: start; }
+.print-pane { background: var(--paper-low); border: 1px solid var(--rule); padding: .9rem; }
+.print-pane small { display: block; margin-top: .65rem; }
+.print-viewport { height: clamp(20rem, 55dvh, 45rem); overflow: auto; }
+.print-paper { margin: auto; overflow: hidden; background: white; box-shadow: 0 2px 6px #20130425; }
+.print-paper iframe { display: block; border: 0; transform-origin: top left; pointer-events: none; }
+/* The browser menu prints the top-level page. Never substitute the live
+   editor's fallback roster for a selected sheet with different visibility. */
+@media print {
+  body:has(.print-layout) > * { display: none !important; }
+  body:has(.print-layout)::before {
+    display: block;
+    color: black;
+    font: 14pt/1.5 sans-serif;
+    content: "Close this browser print window and choose Print / Save PDF in the list preview to print your selected layout.";
+  }
+}
+@media (max-width: 800px) {
+  .print-layout { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .print-viewport { height: 45dvh; }
+}
+@media (max-width: 400px) {
+  .print-grid { grid-template-columns: 1fr; }
+}

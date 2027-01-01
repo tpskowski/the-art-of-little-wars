@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { checkHistory } from './history.mjs'
 import manifestSchema from './manifest.schema.json' with { type: 'json' }
 import { subsystemChoices } from './subsystems.ts'
+import { checkPrinting } from './printing.ts'
 import { inspect } from './inspect.ts'
 
 const validate = new Ajv({ allErrors: true }).compile(manifestSchema)
@@ -59,6 +60,7 @@ async function isolatedCheck(files, manifest) {
     const ui = await load(manifest.ui)
     for (const fn of ['create', 'inspect']) check(typeof rules[fn] === 'function', 'Missing rules export ' + fn)
     check(typeof ui.mount === 'function', 'Missing UI export mount')
+    if (ui.printing !== undefined && manifest.capabilities?.includes('print')) checkPrinting(ui.printing)
     if (manifest.capabilities?.some(flag => flag === 'migrate' || flag === 'auto-migrate')) {
       check(typeof rules.migrate === 'function', 'Missing migrate export')
     }

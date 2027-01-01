@@ -3,12 +3,46 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { parseHTML } from 'linkedom'
 import { configure, inspect } from './rules.mjs'
-import { mount } from './ui/index.mjs'
+import { mount, printing } from './ui/index.mjs'
 
 const load = async path => JSON.parse(await readFile(new URL(path, import.meta.url)))
 const catalog = await load('catalog.json')
 const balanced = await load('../../tests/fixtures/little-wars/balanced.json')
 configure(catalog)
+
+test('configurable sheets agree on half points, preserve names and honour layout choices', async () => {
+  const force = { ...balanced, name: '<b>Guard</b>', cavalry: 41 }
+  async function render(layout, options, colour = 'colour', doc = force, asset = path => 'https://example.test/prefix/' + path) {
+    const { document } = parseHTML('<html><body><main></main></body></html>')
+    const root = document.querySelector('main')
+    await printing.render(root, { document: doc, report: inspect(doc) }, { layout, options, colour }, {
+      catalog, asset, signal: new AbortController().signal,
+    })
+    assert.equal(root.querySelector('h1').textContent, doc.name)
+    assert.equal(root.querySelector('b'), null)
+    assert.equal(root.querySelectorAll('tbody tr').length, 3)
+    assert.match(root.textContent, /151½ \/ 150 points/)
+    assert.match(root.textContent, /1½ points over budget/)
+    assert.match(root.querySelector('tbody tr:nth-child(2) td:last-child').textContent, /61½/)
+    return root
+  }
+  const options = { figures: true, time: true, guidance: 'all' }
+  const muster = await render('muster', options)
+  assert.equal(muster.querySelectorAll('img').length, 3)
+  assert.match(muster.querySelector('img').src, /prefix\/assets\/Infantry.svg/)
+  assert.match(muster.textContent, /6m 22s/)
+  assert.match(muster.textContent, /Each gun needs 4/)
+  assert.match(muster.textContent, /Remove 1½ points/)
+  const compact = await render('compact', { time: false, guidance: 'none' })
+  assert.equal(compact.querySelector('img, .alw-print-card'), null)
+  assert.doesNotMatch(compact.textContent, /move time|Each/)
+  const ink = await render('muster', options, 'ink-saving', { ...force, side: 'blue' })
+  assert.equal(ink.dataset.side, 'blue')
+  assert.equal(ink.querySelector('img'), null)
+  const missing = await render('muster', options, 'colour', { ...force, side: 'blue' }, () => 'data:invalid')
+  assert.match(missing.textContent, /Infantry/)
+  assert.equal(missing.querySelector('img').hasAttribute('src'), false)
+})
 
 // A DOM-only unit test for the module's public mount/update/dispose contract.
 // No renderer or host internals are required.

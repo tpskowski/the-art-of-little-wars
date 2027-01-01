@@ -25,8 +25,8 @@ test('sample release, player edits, restart, exact backup restore, disabled down
     await rm(data, { recursive: true, force: true, maxRetries: 3 })
   })
   const admin = api(server.base, (await api(server.base)('setup', 'POST', credentials('manager'))).cookie)
-  await admin('admin/accounts', 'POST', credentials('player'), 201)
-  const player = await login(server, 'player')
+  await admin('admin/accounts', 'POST', { ...credentials('player'), email: 'player@example.org' }, 201)
+  const player = await login(server, 'player@example.org')
   const { data: release } = await admin('admin/releases', 'POST', archive)
   const { manifest, digest } = release
   const releaseURL = 'admin/releases/' + digest
@@ -60,7 +60,7 @@ test('sample release, player edits, restart, exact backup restore, disabled down
   await player(url, 'PUT', extra, 200, 1)
   await server.stop()
   server = await startServer(data)
-  const returning = await login(server, 'player')
+  const returning = await login(server, 'player@example.org')
   const loaded = (await returning(url)).data
   assert.equal(loaded.summary.status, 'invalid')
   assert.equal(loaded.document.cavalry, 41)

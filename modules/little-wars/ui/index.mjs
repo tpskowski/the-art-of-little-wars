@@ -1,4 +1,6 @@
 import { countLimit, points, quantity, timeFor } from '../rules.mjs'
+import { blueUniform, budget } from './printing.mjs'
+export { printing } from './printing.mjs'
 import { template } from './templates.mjs'
 
 function rankLabel(n) {
@@ -36,13 +38,8 @@ export function mount(root, session) {
   // The two sides use the same original tin figures. Only the painted
   // uniform colours change. The gun, horse and scenery keep their colours.
   for (const piece of pieces.filter(p => p.id !== 'guns')) {
-    fetch(images.get(piece.id), { signal }).then(response => {
-      if (!response.ok) throw new Error('Missing figure')
-      return response.text()
-    }).then(svg => {
+    blueUniform(images.get(piece.id), signal).then(uniform => {
       if (signal.aborted) return
-      const uniform = svg.replaceAll('#ca3c2e', '#325b97').replaceAll('#9f2520', '#1d3c71')
-        .replaceAll('#fa7951', '#6c9acf')
       blues.set(piece.id, URL.createObjectURL(new Blob([uniform], { type: 'image/svg+xml' })))
       paint()
     }).catch(() => { /* Keep the original plate if the optional blue variant cannot load. */ })
@@ -111,10 +108,7 @@ export function mount(root, session) {
       }
     }
     const troops = doc.infantry + doc.cavalry
-    const ready = total === target
-    const message = ready ? 'Force complete' : points(Math.abs(total - target)) +
-      (Math.abs(total - target) === 2 ? ' point ' : ' points ') + (total > target ? 'over budget' : 'remaining')
-    show('[data-status]', (ready ? '✓  ' : '') + message)
+    show('[data-status]', budget(report.cost))
     show('[data-total]', points(total))
     show('[data-soldiers]', troops)
     show('[data-count]', report.summary.count)

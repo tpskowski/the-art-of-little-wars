@@ -1,8 +1,16 @@
 {
   "id": "little-wars",
   "title": "Little Wars",
-  "version": "1.0.5",
+  "version": "1.0.7",
   "history": [
+    {
+      "version": "1.0.7",
+      "notes": "Keep the muster sheet printable when a painted figure cannot load."
+    },
+    {
+      "version": "1.0.6",
+      "notes": "Choose an illustrated muster sheet or compact roster, with optional move time and field notes. Existing forces and rules are unchanged."
+    },
     {
       "version": "1.0.5",
       "notes": "Removed example forces from the package. Existing forces are unchanged."

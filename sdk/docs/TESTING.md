@@ -45,6 +45,7 @@ The static checker validates the files without executing module code. Missing or
 - Verify catalog references, native examples, legality boundaries and invalid drafts against independent fixtures.
 - Exercise undo, redo, conflict handling, export and import as a separate copy. Keep fixtures from earlier releases. Test automatic updates from each supported schema, including skipped releases and a style-only change. Check that a selected profile change with equal totals produces a message while an unselected one stays quiet. Retain discontinued choices and verify the editor can correct them. Test malformed input, disabled releases and a failed conversion without overwriting a list.
 - Verify keyboard and mobile editing, theme changes and print where advertised in an actual browser. Include a prefixed deployment when resolving assets.
+- For configurable printing, render each layout from the same edited snapshot. Compare names, selections, totals and any intentional omissions with the original print stylesheet. Check literal markup in names, empty and oversized lists, landscape, grayscale and ink-saving output. Verify repeated table headings and forced breaks in browser print preview. Test an older package without the optional export.
 - Record exact versions, commands, pass/fail results and gaps. A package test alone cannot verify a game.
 
 For changes to this kit run `npm run test:modules` from the host after building its debug binary. The tests create disposable repositories under .work/.

@@ -34,7 +34,7 @@ test('the masthead follows the current game and list and restricts administratio
   const visits = []
   let requestedTheme = false
   const render = (path, role = 'admin', activeName) => {
-    const value = { index, account: { username: 'Sam', role }, navigate: href => visits.push(href) }
+    const value = { index, account: { displayName: 'Sam', username: 'sam@example.org', role }, navigate: href => visits.push(href) }
     const route = parseRoute('https://example.test/library/' + path)
     return act(async () => root.render(h(WorkspaceContext.Provider, { value },
       h(Masthead, { route, current: 'light', activeName, openThemes: () => { requestedTheme = true } }))))

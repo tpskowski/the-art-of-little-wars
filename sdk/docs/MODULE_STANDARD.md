@@ -1,4 +1,4 @@
-# ALW Module Standard 1.9
+# ALW Module Standard 1.11
 
 This standard describes how ALW repositories are maintained. It applies to new game modules. Existing implementations can adopt it without reorganizing working code or republishing unchanged releases.
 
@@ -8,7 +8,7 @@ The [SDK](../README.md), [public types](../index.ts), [manifest schema](../manif
 
 | Identifier | Change it when |
 | --- | --- |
-| Module standard 1.9 | Development conventions change. Document revisions here. |
+| Module standard 1.11 | Development conventions change. Document revisions here. |
 | hostApi | A new runtime contract is supported by the host. |
 | manifest.version | Any distributed bytes change, even CSS or examples. |
 | documentSchema | The format of a saved game document changes. |
@@ -32,7 +32,7 @@ Keep manifest.id stable within an edition. Use a separate ID for a new edition. 
 
 ## Recommendations
 
-Use the [shared editor theme](../README.md#editor-theme) for surfaces, type and controls. Keep game artwork, faction colours and print styles in the module. Check both modes on a real roster.
+Use the [shared editor theme](../README.md#editor-theme) for surfaces, type and controls. Keep game artwork, faction colours and print styles in the module. Check both modes on a real roster. Use the [shared print styles](../README.md#shared-print-styles) where useful. For [configurable printing](../README.md#configurable-printing), keep layout and option IDs stable across releases and test the original print stylesheet too.
 
 Use src/, tests/, assets/ and tools/ where they help. The layout inside these directories, UI framework and test runner are game decisions. A tiny module can use plain ES modules. Larger games may want a separate catalog build. Document exceptions in AGENTS.md.
 
@@ -46,6 +46,8 @@ This is a static review of local development files. It recognizes common root ig
 
 ## Revision history
 
+- 1.11 adds optional shared print styles and a printable starter with a fallback sheet. Test both paths against the same edited document.
+- 1.10 recommends stable IDs for optional print layouts and controls. The manifest and host API number are unchanged.
 - 1.9 recommends inherited editor theme variables, available in ALW 0.1.22. They are optional for API 1.
 - 1.8 documents optional game type logos and summary titles on ALW 0.1.19. Host API 1 and the manifest are unchanged.
 

@@ -148,6 +148,11 @@ impl Host {
             .route("/releases/{digest}/progress", get(upgrades::progress))
             .route("/accounts", get(accounts::list).post(accounts::create))
             .route(
+                "/invitations",
+                get(accounts::pending).post(accounts::invite),
+            )
+            .route("/invitations/{id}", axum::routing::delete(accounts::revoke))
+            .route(
                 "/releases",
                 get(releases::list)
                     .post(releases::install)
@@ -191,6 +196,8 @@ impl Host {
             .route("/session", get(accounts::session))
             .route("/setup", post(accounts::setup))
             .route("/login", post(accounts::login))
+            .route("/invitations/preview", post(accounts::preview))
+            .route("/invitations/accept", post(accounts::accept))
             .route("/logout", post(accounts::logout))
             .merge(protected)
             .fallback(|| async { Error::missing() })

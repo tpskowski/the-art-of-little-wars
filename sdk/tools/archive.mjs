@@ -60,8 +60,13 @@ export function inspectArchive(bytes, id, version, warn = () => {}, suggest) {
     assert.ok(Object.hasOwn(files, manifest[key]), 'Missing ' + manifest[key])
   }
   json(manifest.catalog)
-  if (suggest && !/var\(\s*--(?:alw-|paper|ink|serif|sans)/.test(new TextDecoder().decode(files[manifest.styles])))
+  const styles = new TextDecoder().decode(files[manifest.styles])
+  if (suggest && !/var\(\s*--(?:alw-|paper|ink|serif|sans)/.test(styles))
     suggest('Consider shared editor theme variables. See sdk/README.md#editor-theme.')
+  if (suggest && manifest.capabilities?.includes('print') && !/@media[^{}]*print/i.test(styles))
+    suggest('Check the fallback print stylesheet for older hosts. See sdk/README.md#configurable-printing.')
+  if (suggest && !manifest.capabilities?.includes('print') && /\bdata-alw-print\b|\.alw-print-/.test(styles))
+    suggest('Declare the print capability to enable configurable print styles. See sdk/README.md#shared-print-styles.')
   for (const example of manifest.examples ?? []) json(example)
   return manifest
 }

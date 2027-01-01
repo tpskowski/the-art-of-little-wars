@@ -80,7 +80,7 @@ With `--json` each invocation returns one JSON object on stdout. Parse `api` bef
 {"api":1,"command":"verify","ok":false,"code":1,"error":"Manifest checksum mismatch"}
 ```
 
-Create and verify return the ID, filename, archive size and digest, instance, timestamp, reason, version, verification flags and ALW summary. Reasons are `manual`, `scheduled`, `upgrade`, `system` and `import`. The catalog records the last completed checks. Health considers the local instance, recorded verification, file size and modification time, required encryption and mirror state, failed or pending work and interrupted switches. Run verify regularly to recheck hashes and the key. A failed local publication may have no new ID. After a partial success, use list and status to find the retained file, correct the cause and retry verification or mirroring.
+Create and verify return the ID, filename, archive size and digest, instance, timestamp, reason, version, verification flags and ALW summary. Reasons are `manual`, `scheduled`, `upgrade`, `system` and `import`. The catalog records the last completed checks. After a database schema change, create a fresh recovery point. Older verification records do not count toward health or retention and their files are left in place. Health considers the local instance, recorded verification, file size and modification time, required encryption and mirror state, failed or pending work and interrupted switches. Run verify regularly to recheck hashes and the key. A failed local publication may have no new ID. After a partial success, use list and status to find the retained file, correct the cause and retry verification or mirroring.
 
 Set `maxAgeSeconds` to a positive integer or omit it to disable the deadline. `status --max-age-seconds` overrides it for one query. Health measures `ageSeconds` from creation of the newest verified point meeting the installation policy. Reverification does not reset its age. With a deadline, a missing or overdue point sets `stale` to true and `healthy` to false. For an automated check with jq, require a successful command and a healthy response.
 
@@ -126,7 +126,7 @@ little-wars backup restore "$archive" --json
 little-wars backup restore "$archive" --to /private/empty-library --json
 ```
 
-The destination must be empty or new. Use a separate private path. With an external file on a fresh machine, set `--data-dir` to a separate writable scratch library for the command. A separately recovered installation gets its own backup identity. Start the matching host with the recovered directory and a loopback address, sign in again, open a saved army and compare revisions, installed games and artwork. Restored sessions are cleared.
+The destination must be empty or new. Use a separate private path. With an external file on a fresh machine, set `--data-dir` to a separate writable scratch library for the command. A separately recovered installation gets its own backup identity. Start the matching host with the recovered directory and a loopback address, sign in again, open a saved army and compare revisions, installed games and artwork. Restored sessions and outstanding player invitations are cleared. Create new links for players who have not yet joined.
 
 For replacement, stop **all** server processes and other writers, including the Windows tray. Keep the data mount in place. Run these separately, saving the reported `rollbackId` before restarting.
 

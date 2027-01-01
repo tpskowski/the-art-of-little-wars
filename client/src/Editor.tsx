@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom'
 import { AlertCircle, Check, Download, History, Info, Link2, LoaderCircle, Printer, Redo2, Undo2 } from 'lucide-react'
 import { mountEditorFooter } from './editorFooter.ts'
 import { ExportDialog } from './ExportDialog.tsx'
+import { PrintDialog } from './PrintDialog.tsx'
+import type { PrintSource } from './printing.ts'
+import { checkPrinting } from '../../sdk/printing.ts'
 import { rosterText } from './rosterText.ts'
 import type { Data, Editor, Session, Snapshot } from '../../sdk/index.ts'
 import type { Notice, Release, Revision, Roster } from './api.ts'
@@ -171,6 +174,8 @@ function LiveEditor({ module, queue, restart, fail }: Ready & {
   const pending = status === 'saving' || status === 'pending'
   const local = drafts.find(d => d.roster === roster.id && d.key !== queue.key)
   const printable = release.manifest.capabilities?.includes('print')
+  const printing = useRef<PrintSource['printing']>(undefined)
+  const [printSource, setPrintSource] = useState<PrintSource>()
   const textForList = () => rosterText(shell.current?.shadowRoot ?? null, release.manifest.title, state.report)
   useEffect(() => {
     if (printable) return
@@ -186,6 +191,14 @@ function LiveEditor({ module, queue, restart, fail }: Ready & {
     document: state.document, report: state.report, theme, settings, saveStatus: status,
   }), [state.document, state.report, theme, settings, status])
   const current = useRef(snapshot)
+  function openPrint() {
+    if (printable && !printing.current) return window.print()
+    setPrintSource({
+      printing: printing.current, snapshot: current.current,
+      summary: printable ? '' : textForList(),
+      asset: module.asset, catalog: module.catalog, stylesheet: module.asset(release.manifest.styles),
+    })
+  }
 
   useEffect(() => {
     if (!mounted || queue.get().status !== 'saved') return
@@ -245,7 +258,16 @@ function LiveEditor({ module, queue, restart, fail }: Ready & {
       closed = true
       fail('Timed out while loading the editor.')
     }, 20000)
-    startEditor(module.editor(), loaded, root, session, () => !closed).then(instance => {
+    const ui = module.editor().then(entry => {
+      if (!closed && printable && entry.printing !== undefined) {
+        try {
+          checkPrinting(entry.printing)
+          printing.current = entry.printing
+        } catch (err) { console.warn('Using the original print stylesheet.', err) }
+      }
+      return entry
+    })
+    startEditor(ui, loaded, root, session, () => !closed).then(instance => {
       if (!instance) return
       if (closed) { instance.dispose(); return }
       clearTimeout(timeout)
@@ -263,6 +285,7 @@ function LiveEditor({ module, queue, restart, fail }: Ready & {
       try { editor.current?.dispose() }
       catch (err) { console.warn('Editor cleanup failed', err) }
       editor.current = null
+      printing.current = undefined
       shadow.replaceChildren()
       void queue.flush()
     }
@@ -270,8 +293,9 @@ function LiveEditor({ module, queue, restart, fail }: Ready & {
 
   useEffect(() => {
     function shortcuts(e: KeyboardEvent) {
-      if (e.defaultPrevented || !mounted || task.busy || historyOpen || issues || exportText || showUpdate || !(e.ctrlKey || e.metaKey) || e.altKey) return
+      if (e.defaultPrevented || !mounted || task.busy || historyOpen || issues || exportText || printSource || showUpdate || !(e.ctrlKey || e.metaKey) || e.altKey) return
       const key = e.key.toLowerCase()
+      if (key === 'p' && (!printable || printing.current)) { e.preventDefault(); openPrint() }
       if (key === 's') { e.preventDefault(); void queue.flush() }
       if (key === 'z' || key === 'y') {
         e.preventDefault()
@@ -281,7 +305,7 @@ function LiveEditor({ module, queue, restart, fail }: Ready & {
     }
     window.addEventListener('keydown', shortcuts)
     return () => window.removeEventListener('keydown', shortcuts)
-  }, [queue, historyOpen, issues, exportText, showUpdate, task.busy, mounted])
+  }, [queue, historyOpen, issues, exportText, printSource, showUpdate, task.busy, mounted, state.report, module])
 
   async function discard() {
     await queue.discard()
@@ -306,9 +330,11 @@ function LiveEditor({ module, queue, restart, fail }: Ready & {
     {listActions && createPortal(<>
       <IconButton title="Export list" aria-haspopup="dialog" disabled={!mounted}
         onClick={() => setExportText(textForList())}><Link2 /></IconButton>
-      <IconButton title="Print" disabled={!mounted} onClick={() => window.print()}><Printer /></IconButton>
+      <IconButton title="Print" disabled={!mounted} onClick={openPrint}><Printer /></IconButton>
     </>, listActions)}
     {exportText && <ExportDialog text={exportText} download={exportLocal} close={() => setExportText(undefined)} />}
+    {printSource && <PrintDialog source={printSource} storageKey={account.id + ':print:' + release.manifest.id}
+      close={() => setPrintSource(undefined)} />}
     {state.storageFailed && <Problem>Could not store a local draft. Export your changes before closing this tab.</Problem>}
     <Problem>{invalid}</Problem>
     <Problem>{task.error}</Problem>
