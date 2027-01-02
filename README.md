@@ -168,7 +168,7 @@ Review the version, digest and number of lists to update. Choose **Install updat
 
 Earlier packages stay installed so players can recover unsaved drafts on other devices. Before disabling or removing an earlier package, check that everyone has saved their edits. The host cannot see browser drafts. If the latest release is disabled, enable it before retrying list updates.
 
-If a list fails to convert or someone saves during conversion, it stays on its earlier release. Fix the cause and select the same current package again to retry any remaining lists. A missing original package can be repaired by installing its exact archive. A failed conversion never deletes a list.
+If a list fails to convert or someone saves during conversion, it stays on its earlier release. Fix the cause and select the same current package again to retry any remaining lists. A missing original package can be repaired by installing its exact archive. A failed conversion never deletes a list. In the library, you can download the JSON or choose **Delete** and confirm permanent deletion of the list and its revisions.
 
 Open **Version history** on the game page to see release notes. **Revision history** inside the editor shows the creation and current versions. For lists saved before 0.1.4, the earliest release still recorded is used if older history has expired.
 

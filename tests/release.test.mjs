@@ -59,6 +59,47 @@ test('system releases advance by epoch and protect all tagged archives and check
   assert.throws(() => checkSystem(root), /fleet\.lwmod/)
 })
 
+test('a reset retires only pre-baseline packages and permanently pins version and epoch', t => {
+  const root = mkdtempSync(join(tmpdir(), 'alw-baseline-'))
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }))
+  const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'pipe' })
+  const write = (name, value) => writeFileSync(join(root, name), JSON.stringify(value))
+  const history = [{ version: '2.0.0' }, { version: '0.1.0', epoch: 1 }]
+  function commit() {
+    write('manifest.json', { id: 'fleet', version: '0.1.0', epoch: 1, history })
+    git('add', '.')
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+      'commit', '--no-gpg-sign', '-m', 'test')
+  }
+  git('init', '-q')
+  for (const { version } of history) {
+    mkdirSync(join(root, 'releases', version), { recursive: true })
+    write('releases/' + version + '/fleet.lwmod', version)
+    write('releases/' + version + '/fleet.lwmod.sha256', version)
+  }
+  write('alw.json', { sdk: '../sdk' })
+  commit()
+  git('tag', 'v0.1.0')
+  rmSync(join(root, 'releases/2.0.0'), { recursive: true })
+  write('alw.json', { firstSupportedVersion: '0.1.0' })
+  commit()
+  assert.equal(checkSystem(root), false)
+  write('alw.json', { firstSupportedVersion: '2.0.0' })
+  commit()
+  assert.throws(() => checkSystem(root), /Keep firstSupportedVersion/)
+  rmSync(join(root, 'alw.json'))
+  commit()
+  assert.throws(() => checkSystem(root), /Keep firstSupportedVersion/)
+  write('alw.json', { firstSupportedVersion: '0.1.0' })
+  history[1].epoch = 2
+  commit()
+  assert.throws(() => checkSystem(root), /original epoch/)
+  history[1].epoch = 1
+  rmSync(join(root, 'releases/0.1.0/fleet.lwmod'))
+  commit()
+  assert.throws(() => checkSystem(root), /fleet\.lwmod/)
+})
+
 test('release numbers advance numerically and respect deliberate version bumps', () => {
   const tags = ['v0.1.9', '0.1.10', 'v2.0.0-beta.1', 'game-v5.0.0']
   assert.equal(nextVersion('0.1.9', [], []), '0.1.9')

@@ -9,6 +9,24 @@ import { checksum, digest, inspectArchive } from './archive.mjs'
 import { earlierVersion } from '../history.mjs'
 export { earlierVersion }
 
+// The support boundary belongs to the checkout. Published packages stay immutable.
+export async function supportedSources(root, entries, manifest) {
+  let config
+  try { config = JSON.parse(await readFile(join(root, 'alw.json'), 'utf8')) }
+  catch (error) { if (error.code !== 'ENOENT') throw error }
+  const first = config?.firstSupportedVersion
+  if (first === undefined) return () => true
+  const floor = manifest.history?.find(item => item.version === first)
+  assert.ok(floor, 'Include firstSupportedVersion in version history: ' + first)
+  const supported = item => !earlierVersion(item.version, first, item.epoch, floor.epoch)
+  const retained = new Set(entries.filter(entry => entry.isDirectory()).map(entry => entry.name))
+  for (const item of manifest.history) {
+    if (supported(item) && item.version !== manifest.version)
+      assert.ok(retained.has(item.version), 'Missing supported release ' + item.version)
+  }
+  return supported
+}
+
 export function checkFixtures(items, file) {
   assert.ok(Array.isArray(items) && items.length, 'Missing migration cases in ' + file)
   const object = value => value && typeof value === 'object' && !Array.isArray(value)
@@ -75,6 +93,7 @@ export async function verifyMigrations(stage, manifest) {
     if (error.code === 'ENOENT') return []
     throw error
   })
+  const supported = await supportedSources('.', entries, manifest)
   const fixtures = await migrationFixtures('.', entries, manifest.version)
   if (!entries.length) return
   const rules = await import(pathToFileURL(join(stage, manifest.rules)).href)
@@ -86,12 +105,13 @@ export async function verifyMigrations(stage, manifest) {
     const bytes = await readFile(path)
     const old = inspectArchive(bytes, manifest.id, entry.name)
     if (!earlierVersion(old.version, manifest.version, old.epoch, manifest.epoch)) continue
-    if (manifest.history) assert.ok(manifest.history.some(item => item.version === old.version && (item.epoch ?? 0) === (old.epoch ?? 0)),
-      'Missing release notes for ' + old.version)
     assert.equal((await readFile(path + '.sha256', 'utf8')).replace(/\r\n$/, '\n'), checksum(bytes, name),
       'SHA-256 sidecar mismatch for ' + entry.name)
     const catalog = unzipSync(bytes, { filter: file => file.name === old.catalog })[old.catalog]
     const previous = JSON.parse(new TextDecoder().decode(catalog))
+    if (!supported(old)) continue
+    if (manifest.history) assert.ok(manifest.history.some(item => item.version === old.version && (item.epoch ?? 0) === (old.epoch ?? 0)),
+      'Missing release notes for ' + old.version)
     const { id, title, version, documentSchema } = old
     const from = { id, title, version, documentSchema, digest: digest(bytes) }
     const { file, items } = await fixtures(version)

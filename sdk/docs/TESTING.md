@@ -21,9 +21,11 @@ Use a new private data directory and an ephemeral loopback port. Stop the proces
 
 ## Historical lists
 
-In a disposable host library, install an earlier package, save examples and update directly to the candidate. Verify the preview count, progress, saved selections, findings, pending notices and version history. Confirm that earlier packages stay installed for offline drafts and that failed migrations retain their original release.
+Generated projects set `firstSupportedVersion` in `alw.json` to the initial version. Without it, every retained release is covered. The one-time pre-launch cutoff is complete. Keep the first declaration, original epoch and release notes intact. The shared publication guard checks the first declaration on the main branch against the committed candidate. Never move it when preparing another release. The checker and package tests require each earlier release in history from that point onward, comparing epoch before version. Older archives still present are checked for integrity without requiring migration cases.
 
-Cover every earlier retained source version exactly once. Existing `tests/migrations/<version>.json` files work without a mapping. To share identical cases, put the case array in a named file under `tests/migrations/` and list exact versions in `tests/migration-fixtures.json`. For example:
+Once a supported predecessor exists, install it in a disposable host library, save examples and update directly to the candidate. Verify the preview count, progress, saved selections, findings, pending notices and version history. Confirm that earlier packages stay installed for offline drafts and that failed migrations retain their original release.
+
+Cover every earlier supported source version exactly once. Existing `tests/migrations/<version>.json` files work without a mapping. To share identical cases, put the case array in a named file under `tests/migrations/` and list exact versions in `tests/migration-fixtures.json`. For example:
 
 ```json
 [

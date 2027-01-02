@@ -65,7 +65,7 @@ async function create() {
       allowJs: true, checkJs: true, strict: true, noEmit: true, target: 'ES2022', module: 'NodeNext',
       types: [], paths: { 'alw-sdk': [sdk + '/index.ts'] },
     }, include: ['src/*.mjs'] })
-    await write('alw.json', { sdk })
+    await write('alw.json', { sdk, firstSupportedVersion: version })
   }
   console.log('Created ' + root + (starter ? ' — run npm ci and npm run check there.' : ' — complete PLAN.md before implementation.'))
   console.log('Editor theme guide from this project: ' + sdk + '/README.md#editor-theme')

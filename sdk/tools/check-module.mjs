@@ -2,7 +2,7 @@ import { readFile, readdir, lstat } from 'node:fs/promises'
 import { join, resolve, matchesGlob } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { checkManifest, checksum, inspectArchive } from './archive.mjs'
-import { migrationFixtures, earlierVersion } from './migrations.mjs'
+import { migrationFixtures, earlierVersion, supportedSources } from './migrations.mjs'
 
 const usage = 'npm run module:check -- <module-directory>'
 const commands = ['typecheck', 'test', 'build', 'test:package', 'test:host', 'check', 'release']
@@ -37,7 +37,7 @@ async function audit(root) {
   function warn(message) { warnings++; console.log('WARNING ' + message) }
   const suggest = message => console.log('TIP ' + message)
   const planning = !has('manifest.json') && !has('package.json') && !has('releases') && has('PLAN.md')
-  console.log('ALW Module Standard 1.12 · ' + (planning ? 'planning' : 'implementation') + ' · ' + root)
+  console.log('ALW Module Standard 1.13 · ' + (planning ? 'planning' : 'implementation') + ' · ' + root)
   for (const file of ['AGENTS.md', 'PLAN.md', 'README.md', 'CHANGELOG.md']) {
     if (!has(file) || !(await read(file)).trim()) warn('Add ' + file)
   }
@@ -71,6 +71,7 @@ async function audit(root) {
     }
     const name = id + '.lwmod'
     const versions = has('releases') ? await readdir(join(root, 'releases'), { withFileTypes: true }) : []
+    const supported = await supportedSources(root, versions, manifest)
     const fixtures = await migrationFixtures(root, versions, version)
     const retained = versions.some(v => v.isDirectory() && v.name === version)
     const notes = new Set(manifest.history?.map(item => item.version))
@@ -78,7 +79,7 @@ async function audit(root) {
     if (!notes.has(version)) requireNotes('Add version history for ' + version)
     if (!manifest.capabilities?.includes('auto-migrate')) {
       const report = retained ? warn : fail
-      report('Standard 1.12 requires auto-migrate for new releases. Keep published archives unchanged.')
+      report('Standard 1.13 requires auto-migrate for new releases. Keep published archives unchanged.')
     }
     if (!retained) warn('No retained release for ' + version + '. Run npm run release when ready.')
     else if (has('README.md') && !(await read('README.md')).includes('releases/' + version + '/' + name + '.sha256'))
@@ -99,7 +100,8 @@ async function audit(root) {
         const sum = await read(file + '.sha256')
         if (sum.replace(/\r\n$/, '\n') !== checksum(bytes, name)) throw Error('SHA-256 sidecar mismatch')
         const packed = inspectArchive(bytes, id, entry.name, warn, entry.name === version ? suggest : undefined)
-        if (manifest.capabilities?.includes('auto-migrate') && earlierVersion(packed.version, version, packed.epoch, manifest.epoch)) {
+        if (manifest.capabilities?.includes('auto-migrate') && supported(packed) &&
+            earlierVersion(packed.version, version, packed.epoch, manifest.epoch)) {
           if (!notes.has(entry.name)) requireNotes('Add version history for ' + entry.name)
           else if ((manifest.history.find(item => item.version === entry.name).epoch ?? 0) !== (packed.epoch ?? 0))
             requireNotes('Incorrect history epoch for ' + entry.name)

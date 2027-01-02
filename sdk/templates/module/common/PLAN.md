@@ -1,6 +1,6 @@
 # {{title}} implementation plan
 
-Module `{{id}}` · Host API 1 · ALW Module Standard 1.12
+Module `{{id}}` · Host API 1 · ALW Module Standard 1.13
 
 {{stage}}
 
@@ -49,7 +49,7 @@ Implement `auto-migrate` for isolated installation workers and provide complete 
 
 Plan [print layouts and options]({{sdk}}/README.md#configurable-printing), including the fallback stylesheet. Decide on examples, references, settings and exports. Explain omissions.
 
-Exit when each advertised feature works on a representative list and every earlier release has explicit migration coverage through a mapping or its own version file.
+Exit when each advertised feature works on a representative list and every earlier supported release has explicit migration coverage through a mapping or its own version file.
 
 ## 6. Verification
 

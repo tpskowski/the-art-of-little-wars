@@ -8,9 +8,10 @@ const catalog = await json('catalog.json')
 configure(catalog)
 const samples = await Promise.all(["balanced.json","infantry-artillery.json","all-cavalry.json","cavalry-artillery.json","infantry-heavy.json"].map(name => json('../../tests/fixtures/little-wars/' + name)))
 const [balanced] = samples
+const baseline = { id: 'little-wars', version: '1.0.7', documentSchema: 1 }
 
 test('changing a rule with an ongoing warning still explains the impact on selected guns', () => {
-  const from = { id: 'little-wars', documentSchema: 1 }
+  const from = baseline
   const previous = structuredClone(catalog)
   previous.guidance.crew = 3
   previous.guidance.infantryPerGun = [18, 25]
@@ -30,7 +31,7 @@ test('changing a rule with an ongoing warning still explains the impact on selec
 })
 
 test('migration keeps selections and reports only affected profiles and prices', () => {
-  const from = { id: 'little-wars', version: '1.0.0', documentSchema: 1 }
+  const from = baseline
   const previous = structuredClone(catalog)
   assert.deepEqual(migrate(from, balanced, previous), { document: balanced, changes: [] })
   previous.pieces[0].description = 'Former profile'

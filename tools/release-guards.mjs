@@ -9,10 +9,27 @@ const stableTag = /^v?\d+\.\d+\.\d+$/
 export function checkSystem(root) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
   const tags = (...args) => git('tag', ...args).split(/\r?\n/).filter(tag => stableTag.test(tag))
-  if (tags('--contains', 'HEAD').length) return false
-
   const manifest = ref => JSON.parse(git('show', ref + ':manifest.json'))
   const current = manifest('HEAD')
+  // The reusable release workflow checks out full history. Pin the first
+  // declaration even if the reset and the next release land in one push.
+  const initial = git('log', '--first-parent', '--reverse', '--format=%H',
+    '-SfirstSupportedVersion', 'HEAD', '--', 'alw.json').split(/\r?\n/)[0]
+  const retired = new Set()
+  if (initial) {
+    const config = ref => JSON.parse(git('show', ref + ':alw.json'))
+    const first = config(initial).firstSupportedVersion
+    const history = manifest(initial).history
+    const floor = history?.find(item => item.version === first)
+    if (!floor || !git('ls-tree', '--name-only', 'HEAD', '--', 'alw.json') ||
+        config('HEAD').firstSupportedVersion !== first ||
+        !current.history?.some(item => item.version === first && (item.epoch ?? 0) === (floor.epoch ?? 0)))
+      throw Error('Keep firstSupportedVersion and its original epoch fixed at ' + first)
+    for (const item of history) {
+      if (earlierVersion(item.version, first, item.epoch, floor.epoch)) retired.add(item.version)
+    }
+  }
+  if (tags('--contains', 'HEAD').length) return false
   let published = false
   for (const tag of tags()) {
     const ref = 'refs/tags/' + tag
@@ -21,9 +38,13 @@ export function checkSystem(root) {
       throw Error('Unexpected system identity or version at ' + tag)
 
     // Additions are expected. Renames must count as deletions.
-    const changed = git('diff', '--name-only', '--no-renames', '--diff-filter=MDT', ref, 'HEAD',
+    const changed = git('diff', '--name-status', '--no-renames', '--diff-filter=MDT', ref, 'HEAD',
       '--', 'releases/**/*.lwmod', 'releases/**/*.lwmod.sha256')
-    if (changed) throw Error('Retained files changed since ' + tag + ':\n' + changed)
+    for (const line of changed.split(/\r?\n/).filter(Boolean)) {
+      const [status, path] = line.split('\t')
+      if (status === 'D' && retired.has(path.split('/')[1])) continue
+      throw Error('Retained files changed since ' + tag + ':\n' + path)
+    }
 
     if (previous.version === current.version && (previous.epoch ?? 0) === (current.epoch ?? 0)) {
       published = true
