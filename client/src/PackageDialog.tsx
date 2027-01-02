@@ -108,7 +108,7 @@ export function PackageDialog({ release, close, done }: {
       refresh()
       setPreview(undefined)
       task.setError(name + ' installed. ' + (result.completed - result.failed) + ' of ' + result.total +
-        ' lists updated. Unchanged lists kept their earlier releases. Reinstall this package to retry.')
+        ' lists updated. Lists that could not update kept their earlier versions. Reinstall to retry. List owners can download or delete them in the library.')
       return
     }
     notify(name + (!added.enabled ? ' remains disabled. Enable it before updating lists.' :

@@ -77,16 +77,19 @@ test('installation progress, version history, permanent deletion and direct blan
   assert.match(document.body.textContent, /v2.0.0 · CurrentNew rules/)
   assert.match(document.body.textContent, /v1.0.0Original rules/)
 
-  const item = { id: 'abc', revision: 2, release: { ...next.manifest, digest: next.digest },
+  const item = { id: 'abc', revision: 2, release: { ...release.manifest, digest: release.digest },
     summary: { name: 'North' }, updatedAt: 1 }
   const deleted = []
   value.api.deleteList = async entry => deleted.push(entry)
+  next.manifest.capabilities = ['auto-migrate']
+  value.index.releases.push({ ...release, enabled: true, available: true })
   value.index.lists = [item]
   value.queues = new Map()
   value.drafts = []
   value.refresh = () => {}
   next.manifest.labels = { singular: 'army', plural: 'armies' }
   await render(h(Library, { all: true }))
+  assert.match(document.body.textContent, /Earlier version · v1\.0\.0 · Keep, download or delete/)
   const click = selector => act(async () => document.querySelector(selector).click())
   await click('[aria-label="Delete North"]')
   assert.match(document.querySelector('dialog').textContent, /North.*all its saved revisions.*cannot be undone/)

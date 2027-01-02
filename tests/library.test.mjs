@@ -111,9 +111,9 @@ test('library and system pages reflect the registry and saved lists', async t =>
   assert.equal(render('?lists').querySelectorAll('.list-row').length, 3)
   releases[0].available = true
   releases[0].manifest.capabilities = ['auto-migrate']
-  assert.match(render('sea').textContent, /Update pending/)
-  assert.match(render().textContent, /Update pending/)
-  assert.match(render('sea?archive').textContent, /Update pending/)
+  assert.match(render('sea').textContent, /Earlier version/)
+  assert.match(render().textContent, /Earlier version/)
+  assert.match(render('sea?archive').textContent, /Earlier version/)
   assert.equal(render('sea').querySelector('[aria-label="Preview upgrade"]'), null)
   releases[0].manifest.capabilities = ['migrate']
   assert.match(render('sea').textContent, /Automatic update unavailable/)

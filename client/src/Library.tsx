@@ -143,7 +143,7 @@ function RecentLists({ lists, systems, selected, setGame }: {
         return <li key={id}>
           <Link className="recent-list" style={rowAccent(summary.accent)} href={rosterUrl(release.id, id)}>
             <span className="recent-name">{summary.name}<Insignia pin={pin} description={summary.description} />{queue && <PendingStatus queue={queue} />}
-              {target?.manifest.capabilities?.includes('auto-migrate') && <small className="pending-label">Update pending</small>}</span>
+              {target?.manifest.capabilities?.includes('auto-migrate') && <small className="pending-label">Earlier version</small>}</span>
             <ListSystem current={current} release={release} />
             <span className="list-data">
               <strong>{summary.cost && costText({ ...summary.cost, target: undefined })}</strong>
@@ -389,7 +389,7 @@ function SavedLists({ selected, latest, task, duplicate }: {
               {listDescription(item.summary.description)}
             </small>}
             {queue && <PendingStatus queue={queue} />}
-            {target && <small className="pending-label">{automatic ? 'Update pending' : 'Automatic update unavailable'}</small>}
+            {target && <small className="pending-label">{automatic ? 'Earlier version · v' + item.release.version + ' · Keep, download or delete' : 'Automatic update unavailable'}</small>}
           </Link>
           <div className="list-data">
             {item.summary.cost ? <strong>{costText({ ...item.summary.cost, target: undefined })}</strong> :
